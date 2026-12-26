@@ -3,7 +3,7 @@ Description=Back up Garmin watch on USB connection
 After=graphical-session.target
 
 [Service]
-ExecStart=%h/.local/share/garminsync/venv/bin/python -u %h/.local/share/garminsync/garminsync.py
+ExecStart=%h/.local/bin/garminsync watch
 Restart=on-failure
 RestartSec=10
 UMask=0077

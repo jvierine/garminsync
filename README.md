@@ -21,7 +21,7 @@ No files are written to the watch. The service runs while logged in.
 
 ## Install on Arch Linux
 
-Install python, python-gobject, libusb, uv, gvfs, gvfs-mtp, rsync and libnotify.
+Install stable Rust with Cargo, pkgconf, glib2, libusb, gvfs, gvfs-mtp, rsync and libnotify.
 Run from this checkout as the desktop user, with the watch unplugged.
 
 ```sh
@@ -32,15 +32,40 @@ sudo udevadm control --reload
 ```
 
 The udev rules grant the active local user access to the two Garmin USB IDs.
-The installer creates a user virtual environment with PyUSB. Rerun it after
+The installer puts the Rust binary in ~/.local/bin. Rerun it after
 source changes. To inspect progress, run tests or stop automatic backups:
 
 ```sh
 journalctl --user -u garminsync -f
-~/.local/share/garminsync/venv/bin/python -m unittest -v
+cargo test --locked
 systemctl --user disable --now garminsync.service
 ```
 
 The temporary mode request is informed by the
 [Garmin USB protocol notes and implementation](https://github.com/lubaretsi/georgian-for-garmin/blob/main/crates/core/src/garmin_usb.rs).
 This watch responds to product request 254 and advertises A1050.
+
+## Garmin Connect account archives
+
+Request the full export from [Garmin](https://www.garmin.com/en-US/account/datamanagement/exportdata).
+When the email arrives, download each ZIP and import it separately.
+
+```sh
+garminsync import ~/Downloads/export.zip
+garminsync list sleep 2025-01-01 2025-12-31
+garminsync list activities
+garminsync list all 2025-01-01 2025-12-31
+```
+
+Each import creates a private timestamped directory under `/data/garmin/connect/`.
+It preserves extracted files in `original/`, expands nested DI_CONNECT ZIPs
+in `unpacked/`, and writes a file inventory in `files.jsonl`. The full account
+export may include personal information unrelated to exercise. Keep it private.
+
+The list command prints matching dated JSON records, one per line, across all
+imports. Date bounds are inclusive. Importing overlapping archives can repeat
+records. Categories are inferred from filenames and JSON keys, including
+sleep, hrv, activities, daily, stress, body-battery, steps and heart-rate.
+Only JSON files up to 128 MiB with recognized date fields contribute to the
+index. Original FIT files are preserved without decoding. Check the inventory
+for data outside the index. There is no direct Connect login or cloud polling.
