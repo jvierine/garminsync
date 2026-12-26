@@ -7,6 +7,31 @@ use std::{
     path::{Component, Path},
 };
 use zip::ZipArchive;
+pub fn reindex(dir: &Path) -> Result<()> {
+    let mut output = tempfile::NamedTempFile::new_in(dir)?;
+    for line in BufReader::new(File::open(dir.join("files.jsonl"))?).lines() {
+        let item: Value = serde_json::from_str(&line?)?;
+        let name = item["path"].as_str().context("Missing path")?;
+        if !name.to_ascii_lowercase().ends_with(".json") {
+            continue;
+        }
+        ensure!(
+            Path::new(name)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_))),
+            "Unsafe path"
+        );
+        let file = File::open(dir.join(name))?;
+        if file.metadata()?.len() <= MAX_JSON {
+            let value: Value =
+                serde_json::from_reader(BufReader::new(file)).context("Invalid export JSON")?;
+            index(&value, category(name), name, output.as_file_mut())?;
+        }
+    }
+    output.persist(dir.join("records.jsonl"))?;
+    Ok(())
+}
+const MAX_JSON: u64 = 512 * 1024 * 1024;
 
 fn category(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
@@ -135,7 +160,7 @@ impl Import {
                 "{}",
                 json!({"category":kind,"path":name,"bytes":size})
             )?;
-            if lower.ends_with(".json") && size <= 128 * 1024 * 1024 {
+            if lower.ends_with(".json") && size <= MAX_JSON {
                 if let Ok(v) =
                     serde_json::from_reader::<_, Value>(BufReader::new(File::open(&dest)?))
                 {

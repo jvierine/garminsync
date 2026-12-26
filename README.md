@@ -52,6 +52,8 @@ When the email arrives, download each ZIP and import it separately.
 
 ```sh
 garminsync import ~/Downloads/export.zip
+# Rebuild the index of a previously imported directory if needed
+# garminsync reindex /data/garmin/connect/IMPORT_DIRECTORY
 garminsync list sleep 2025-01-01 2025-12-31
 garminsync list activities
 garminsync list all 2025-01-01 2025-12-31
@@ -66,6 +68,6 @@ The list command prints matching dated JSON records, one per line, across all
 imports. Date bounds are inclusive. Importing overlapping archives can repeat
 records. Categories are inferred from filenames and JSON keys, including
 sleep, hrv, activities, daily, stress, body-battery, steps and heart-rate.
-Only JSON files up to 128 MiB with recognized date fields contribute to the
+Only JSON files up to 512 MiB with recognized date fields contribute to the
 index. Original FIT files are preserved without decoding. Check the inventory
 for data outside the index. There is no direct Connect login or cloud polling.
