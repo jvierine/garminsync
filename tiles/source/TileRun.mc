@@ -1,0 +1,284 @@
+using Toybox.Application;
+using Toybox.Activity;
+using Toybox.ActivityRecording;
+using Toybox.Graphics as G;
+using Toybox.Math;
+using Toybox.Position;
+using Toybox.System;
+using Toybox.WatchUi as Ui;
+
+class TileRun extends Application.AppBase {
+    var screen;
+    function initialize() { AppBase.initialize(); }
+    function getInitialView() {
+        screen = new RunMap();
+        return [screen, new Keys(screen)];
+    }
+    function onStart(state) {
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:fix));
+    }
+    function fix(info as Position.Info) as Void {
+        if (screen != null) { screen.fix(info); }
+    }
+    function onStop(state) {
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
+        if (screen != null) { screen.finish(); }
+    }
+}
+
+class Keys extends Ui.BehaviorDelegate {
+    var view;
+    function initialize(v) { BehaviorDelegate.initialize(); view=v; }
+    function onMenu() { view.about=!view.about; Ui.requestUpdate(); return true; }
+    function onSelect() { view.toggle(); return true; }
+    function onBack() {
+        if (view.about) { view.about=false; Ui.requestUpdate(); return true; }
+        if (view.session == null) { return false; }
+        if (view.session.isRecording()) { view.toggle(); }
+        else { view.finish(); System.exit(); }
+        return true;
+    }
+    function onNextPage() { view.zoom(-1); return true; }
+    function onPreviousPage() { view.zoom(1); return true; }
+    function onTap(evt) { view.zoom(0); return true; }
+}
+
+class RunMap extends Ui.View {
+    var about=false, session=null, startFailed=false;
+    var levels=[16,32,64,128,256,384], level=3, autoFit=true;
+    var target, mini, meters=0, heading, history=[], head=0;
+    var x=48.0, y=48.0, area=0, good=false, outside=false;
+    var atlas, bits, large, fresh, big=0, small=0, savedKm=0.0;
+    var images={};
+    function initialize() {
+        View.initialize();
+        atlas=makeAtlas();
+        bits=atlas[2];
+        large=atlas[3];
+        fresh={};
+        x=atlas[4]; y=atlas[5]; findTargets();
+    }
+    function zoom(dir) {
+        if (dir==0) { autoFit=true; }
+        else {
+            autoFit=false;
+            level+=dir;
+            if (level>5) { level=5; }
+            if (level<0) { level=0; }
+        }
+        Ui.requestUpdate();
+    }
+    function toggle() {
+        if (session==null) {
+            if (!good) { return; }
+            session=ActivityRecording.createSession({:name=>"Tile Run",:sport=>Activity.SPORT_RUNNING});
+        }
+        if (session.isRecording()) { session.stop(); }
+        else if (good) { startFailed=!session.start(); if (!startFailed && !outside) { visit(); findTargets(); } }
+        Ui.requestUpdate();
+    }
+    function finish() {
+        if (session!=null) {
+            if (session.isRecording()) { session.stop(); }
+            session.save();
+            session=null;
+        }
+    }
+    function fix(info as Position.Info) as Void {
+        good=info.position!=null && info.accuracy>=Position.QUALITY_USABLE;
+        if (good) {
+            var ll=info.position.toDegrees();
+            updatePosition(ll,System.getTimer());
+        } else { heading=null; history=[]; head=0; }
+        Ui.requestUpdate();
+    }
+    function updatePosition(ll,now) {
+            var gx=(ll[1]+180.0d)*131072.0d/360.0d;
+            var gy=(1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d;
+            meters=305.748* Math.cos(ll[0]*0.017453292519943295d).toFloat();
+            movement(gx,gy,now);
+            var best=10000.0;
+            outside=true;
+            for (var a=0; a<atlas[0].size(); a++) {
+                var u=(gx-atlas[0][a]).toFloat();
+                var v=(gy-atlas[1][a]).toFloat();
+                var dist=(u-48)*(u-48)+(v-48)*(v-48);
+                if (u>=0 && v>=0 && u<96 && v<96 && dist<best) {
+                    area=a; x=u; y=v; best=dist; outside=false;
+                }
+            }
+            if (!outside && session!=null && session.isRecording()) { visit(); }
+            if (!outside) { findTargets(); }
+    }
+    function key(i,j) { return (atlas[0][area]+i).toString()+"/"+(atlas[1][area]+j).toString(); }
+    function visit() {
+        var i=x.toNumber(), j=y.toNumber();
+        var k=key(i,j);
+        if (fresh.hasKey(k) || bits[area][j].substring(i,i+1).equals("1")) { return; }
+        fresh[k]=true;
+        small++;
+        var group="p"+key((i/8)*8,(j/8)*8);
+        if (large[area][j/8].substring(i/8,i/8+1).equals("0") && !fresh.hasKey(group)) {
+            fresh[group]=true; big++;
+        }
+    }
+    function label(dc,cy,font,text,color) {
+        dc.setColor(color,G.COLOR_TRANSPARENT);
+        dc.drawText(195,cy,font,text,G.TEXT_JUSTIFY_CENTER|G.TEXT_JUSTIFY_VCENTER);
+    }
+    // Net displacement divided by elapsed time gives the mean velocity.
+    // One sample per second, with a short warm-up and a drift threshold.
+    function movement(gx,gy,now) {
+        var n=history.size();
+        if (n>0) {
+            var age=now-history[(head+n-1)%n][0];
+            if (age>5000 || age<0) { history=[]; head=0; n=0; }
+            else if (age<950) { return; }
+        }
+        if (n<31) { history.add([now,gx,gy]); n++; }
+        else { history[head]=[now,gx,gy]; head=(head+1)%31; }
+        heading=null;
+        for (var k=0;k<n;k++) {
+            var p=history[(head+k)%n];
+            if (now-p[0]>30000) { continue; }
+            var dx=(gx-p[1]).toFloat(), dy=(gy-p[2]).toFloat();
+            var len=Math.sqrt(dx*dx+dy*dy);
+            if (now-p[0]>=3000 && len*meters>=8) { heading=[dx/len,dy/len]; }
+            break;
+        }
+    }
+    // Search outward until no unseen cell can be closer than the best edge.
+    function nearest(step,rows) {
+        var u=x/step, v=y/step, a=u.toNumber(), b=v.toNumber();
+        var best=20000.0, answer=null, n=rows.size();
+        for (var r=0;r<n && (r==0 || (r-1)*(r-1)<=best);r++) {
+            for (var j=b-r;j<=b+r;j++) {
+                if (j<0 || j>=n) { continue; }
+                var inc=(j==b-r || j==b+r) ? 1 : 2*r;
+                for (var i=a-r;i<=a+r;i+=inc) {
+                    if (i<0 || i>=n || rows[j].substring(i,i+1).equals("1")) { continue; }
+                    if (fresh.hasKey(step==1 ? key(i,j) : "p"+key(i*8,j*8))) { continue; }
+                    var dx=u<i ? i-u : (u>i+1 ? u-i-1 : 0);
+                    var dy=v<j ? j-v : (v>j+1 ? v-j-1 : 0);
+                    var d=dx*dx+dy*dy;
+                    if (d<best) {
+                        best=d;
+                        answer=[(i+0.5)*step,(j+0.5)*step,Math.sqrt(d)*step];
+                    }
+                }
+            }
+        }
+        return answer;
+    }
+    function findTargets() {
+        target=nearest(8,large[area]);
+        mini=nearest(1,bits[area]);
+    }
+    function marker(dc,cx,cy) {
+        dc.setColor(0x021219,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,10);
+        dc.setColor(G.COLOR_WHITE,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,9);
+        if (heading!=null) {
+            var u=heading[0], v=heading[1];
+            dc.fillPolygon([[cx+24*u,cy+24*v],[cx-8*v,cy+8*u],[cx+8*v,cy-8*u]]);
+        }
+        dc.setColor(0x008aff,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,6);
+    }
+    function map(dc) {
+        var mx=x, my=y;
+        if (autoFit) {
+            level=3;
+            if (target!=null) {
+                mx=(x+target[0])/2; my=(y+target[1])/2;
+                while (level>0 && ((mx>x ? mx-x : x-mx)+4)*levels[level]>1080 ||
+                       level>0 && ((my>y ? my-y : y-my)+4)*levels[level]>880) { level--; }
+            }
+        }
+        var scale=levels[level], s=scale/8;
+        var ox=195-(mx*s).toNumber(), oy=195-(my*s).toNumber();
+        var keep={}, i,j,px,py;
+        var side=level<3 ? 3 : 12;
+        var span=level<3 ? scale*4 : scale;
+        var base=area*459+(level<3 ? level*9 : 27+(level-3)*144);
+        for (j=0;j<side;j++) {
+            py=oy+j*span;
+            if (py+span<=70 || py>=319) { continue; }
+            for (i=0;i<side;i++) {
+                px=ox+i*span;
+                if (px+span<=0 || px>=390) { continue; }
+                var id=base+j*side+i;
+                if (!images.hasKey(id)) { images[id]=Ui.loadResource(tileId(id)); }
+                dc.drawBitmap(px,py,images[id]);
+                keep[id]=images[id];
+            }
+        }
+        images=keep;
+        if (s>=16) {
+            for (j=0;j<96;j++) {
+                py=oy+j*s;
+                if (py+s<70 || py>319) { continue; }
+                for (i=0;i<96;i++) {
+                    px=ox+i*s;
+                    if (px+s<0 || px>390) { continue; }
+                    if (bits[area][j].substring(i,i+1).equals("0")) {
+                        var hit=fresh.hasKey(key(i,j));
+                        dc.setColor(hit ? 0x31efb1 : 0xffb731,G.COLOR_TRANSPARENT);
+                        if (s>=32) { dc.drawRectangle(px+1,py+1,s-2,s-2); }
+                        dc.fillCircle(px+s/2,py+s/2,hit ? 4 : 2);
+                    }
+                }
+            }
+        }
+        dc.setPenWidth(2);
+        dc.setColor(0xff653e,G.COLOR_TRANSPARENT);
+        for (j=0;j<12;j++) {
+            for (i=0;i<12;i++) {
+                if (large[area][j].substring(i,i+1).equals("0") && !fresh.hasKey("p"+key(i*8,j*8))) {
+                    dc.drawRectangle(ox+i*scale+2,oy+j*scale+2,scale-4,scale-4);
+                }
+            }
+        }
+        if (target!=null) {
+            dc.setPenWidth(4);
+            dc.drawRectangle(ox+(target[0]-4)*s+2,oy+(target[1]-4)*s+2,scale-4,scale-4);
+        }
+        if (mini!=null) {
+            dc.setPenWidth(2);
+            dc.setColor(0xffca32,G.COLOR_TRANSPARENT);
+            dc.drawCircle(ox+mini[0]*s,oy+mini[1]*s,s<16 ? 12 : 7);
+        }
+        dc.setPenWidth(1);
+        if (good) { marker(dc,ox+(x*s).toNumber(),oy+(y*s).toNumber()); }
+    }
+    function onUpdate(dc) {
+        dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();
+        if (about) {
+            label(dc,68,G.FONT_SMALL,"Tile Run",G.COLOR_WHITE);
+            label(dc,116,G.FONT_XTINY,"Squadrat",0xff653e);
+            label(dc,150,G.FONT_XTINY,"Squadratinho",0xffca32);
+            label(dc,194,G.FONT_XTINY,"Tap for auto zoom",G.COLOR_WHITE);
+            label(dc,236,G.FONT_XTINY,"© OpenStreetMap",0x9caeb6);
+            label(dc,267,G.FONT_XTINY,"contributors / ODbL",0x9caeb6);
+            label(dc,303,G.FONT_XTINY,credit(),0x9caeb6);
+            return;
+        }
+        dc.setClip(0,70,390,249);
+        if (!outside) { map(dc); }
+        else { label(dc,195,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
+        dc.clearClip();
+        var status=!good ? "Waiting for GPS" : "START to run";
+        var footer=good && !outside && mini!=null ? "Mini "+(mini[2]*meters+0.5).toNumber()+" m" : "";
+        if (session!=null) {
+            var m=Activity.getActivityInfo().elapsedDistance;
+            if (m!=null) { savedKm=m/1000.0; }
+            if (!session.isRecording()) { status=startFailed ? "Start failed" : "BACK saves"; }
+            else if (good) {
+                status=outside ? "No map" : (mini==null ? "No new minis" : "Mini "+(mini[2]*meters+0.5).toNumber()+" m");
+                footer="+"+big+" / +"+small;
+            }
+            else { status="GPS lost"; }
+        }
+        label(dc,43,G.FONT_LARGE,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
+        label(dc,334,G.FONT_XTINY,status,0x60f6d1);
+        label(dc,361,G.FONT_XTINY,footer,0x9caeb6);
+    }
+}

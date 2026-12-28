@@ -1,4 +1,5 @@
 mod connect;
+mod tiles;
 mod usb;
 use anyhow::{Context, Result, bail, ensure};
 use gio::{glib, prelude::*};
@@ -121,7 +122,18 @@ fn watch() -> Result<()> {
                     println!("Checking {}", target.display());
                     backup(&source, &target)?;
                     done = true;
-                    notify(&format!("Backup complete in {}", target.display()));
+                    match tiles::after_backup(&source) {
+                        Ok(true) => {
+                            notify("Backup and Tile Run map sync complete. Safe to disconnect.")
+                        }
+                        Ok(false) => notify(&format!("Backup complete in {}", target.display())),
+                        Err(error) => {
+                            eprintln!("Tile Run sync: {error:#}");
+                            notify(
+                                "Backup complete. Tile Run update failed. See garminsync journal.",
+                            );
+                        }
+                    }
                 }
                 Ok(())
             })();
@@ -143,11 +155,12 @@ fn main() -> Result<()> {
     let root = Path::new(ROOT).join("connect");
     match args.first().map(String::as_str) {
         Some("watch") => watch(),
+        Some("tiles") => tiles::cli(&args[1..]),
         Some("import") if args.len() == 2 => connect::import(Path::new(&args[1]), &root),
         Some("reindex") if args.len() == 2 => connect::reindex(Path::new(&args[1])),
         Some("list") => connect::list(&root, &args[1..]),
         _ => bail!(
-            "Usage: garminsync watch | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
+            "Usage: garminsync watch | tiles enable|disable|build|status | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
         ),
     }
 }

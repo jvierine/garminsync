@@ -7,3 +7,8 @@ __pycache__/
 /target/
 *.zip
 *.jsonl
+*.PRG
+*.prg
+*.mbtiles
+*.der
+*.gpg

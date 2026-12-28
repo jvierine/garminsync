@@ -17,7 +17,7 @@ date. The GARMIN folder and any other exposed files retain their paths.
 rsync checks contents and replaces changed files without deleting missing ones.
 An interruption can leave a partial day. Reconnect to finish it.
 Unchanged files can be hard-linked between days, so treat backups as read-only.
-No files are written to the watch. The service runs while logged in.
+By default no files are written to the watch. The service runs while logged in.
 
 ## Install on Arch Linux
 
@@ -71,3 +71,80 @@ sleep, hrv, activities, daily, stress, body-battery, steps and heart-rate.
 Only JSON files up to 512 MiB with recognized date fields contribute to the
 index. Original FIT files are preserved without decoding. Check the inventory
 for data outside the index. There is no direct Connect login or cloud polling.
+
+## Optional Tile Run app for Forerunner 165
+
+Tile Run records a GPS run on the watch. The map is north up. Kilometres are
+above the map. The blue dot is your position and the white arrow shows the
+direction of mean GPS velocity over the last 30 seconds. It needs at least
+three seconds and eight metres of displacement. The heading resets after a GPS gap.
+
+- Press START after GPS lock to run. START pauses or resumes. BACK pauses
+  during a run and saves and exits when paused.
+- Red outlines show missing Squadrats. Auto zoom fits you and the nearest
+  missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
+  around you. Tap to restore automatic framing. Hold UP for the map legend.
+- A yellow ring marks the nearest missing Squadratinho. Mini gives straight-line
+  distance in metres to its boundary within the active map. It does not account
+  for terrain, private land, fences or waterways. At closer zoom, gold dots
+  mark other missing minis and green dots mark new hits. Counters are new
+  Squadrats / new Squadratinhos in this recording.
+- The offline map covers up to three areas based on recent GPS endpoints.
+  Each spans 12 by 12 zoom-14 tiles (around 10 km across near Tromsø).
+  Recording continues outside coverage. Reconnect after saving to refresh history.
+
+The grid uses Web Mercator at zoom 14 and 17, with 8 by 8 children per parent.
+Coverage is estimated from recorded FIT positions in local backups and imported
+Garmin archives. No points are interpolated. Other sources, deleted activities,
+GPS errors and service filtering can cause differences from Squadrats.com.
+No account access or automatic upload is involved.
+
+### Setup
+
+Install the regular service, uv, OpenSSL and Java 17. Use the
+[Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/) and the fr165
+device profile from SDK Manager. Place or symlink the SDK under
+`~/.local/share/garminsync/tiles/sdk` with the compiler at `sdk/bin/monkeyc`.
+Java can also live in `jre/bin` under that same tiles directory. The local
+signing integration uses `~/src/login/uit_vault.py` and GNOME Keyring to
+protect a persistent 4096-bit developer key. Alternatively set
+`GARMIN_DEVELOPER_KEY` to an existing protected PKCS#8 DER key path in both
+the shell and service environment. Keep the signing key and generated PRG private.
+
+```sh
+./tiles/install.sh
+garminsync tiles enable
+garminsync tiles status
+# Optional manual rebuild without writing to the watch
+garminsync tiles build
+# To stop updates without uninstalling the existing app
+garminsync tiles disable
+```
+
+After enabling, connect the watch and wait for the map sync notification
+before unplugging. The service finishes its backup first. It only writes
+`GARMIN/Apps/TILERUN.PRG` on a matching watch, checks the previous file and
+verifies the copy. A failed map update leaves the backup complete.
+The watch processes the app when disconnected. Reinstalling garminsync from
+this checkout refreshes an installed plugin without changing its enabled state.
+
+### Map data and configuration
+
+Default maps are rendered locally from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under ODbL. The Overpass API receives a padded regional bounding box when
+the local 30-day map cache needs refreshing. FIT files stay local. Mint paths
+include cycleways and footpaths. Wider light lines show roads.
+
+Optional keys in `~/.local/share/garminsync/tiles/settings.json` are independent.
+
+- `"center": [latitude, longitude]` selects one area, useful before travel.
+- `"mbtiles": "/absolute/path/map.mbtiles"` uses an offline-authorized
+  OpenCycleMap raster pack with zoom 14 TMS tiles covering all selected areas.
+  Check [Thunderforest licensing](https://www.thunderforest.com/terms/).
+  This plugin does not scrape the online tile service.
+- `"kml": "/absolute/path/visited.kml"` replaces the local coverage estimate
+  with a snapshot of visited individual zoom-17 tile polygons. Refresh this
+  file after running or remove the setting to resume FIT-based updates.
+
+Run tests with `cargo test --locked` and
+`~/.local/share/garminsync/tiles/py/bin/python -m unittest discover -s tiles`.

@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 units="$HOME/.config/systemd/user"
 bin="$HOME/.local/bin"
 cargo build --release --locked
+if [[ -d "$HOME/.local/share/garminsync/tiles/plugin" ]]; then ./tiles/install.sh; fi
 install -d "$bin" "$units"
 install -m 755 target/release/garminsync "$bin/garminsync.new"
 mv -f "$bin/garminsync.new" "$bin/garminsync"
