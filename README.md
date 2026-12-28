@@ -84,7 +84,7 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
 - Red outlines show missing Squadrats. Auto zoom fits you and the nearest
   missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
   around you. Tap to restore automatic framing. Hold UP for the map legend.
-- A yellow ring marks the nearest missing Squadratinho. Mini gives straight-line
+- A yellow square marks the nearest missing Squadratinho. Mini gives straight-line
   distance in metres to its boundary within the active map. It does not account
   for terrain, private land, fences or waterways. At closer zoom, gold dots
   mark other missing minis and green dots mark new hits. Counters are new

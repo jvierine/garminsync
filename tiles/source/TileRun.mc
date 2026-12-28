@@ -241,13 +241,15 @@ class RunMap extends Ui.View {
             dc.setPenWidth(4);
             dc.drawRectangle(ox+(target[0]-4)*s+2,oy+(target[1]-4)*s+2,scale-4,scale-4);
         }
-        if (mini!=null) {
-            dc.setPenWidth(2);
-            dc.setColor(0xffca32,G.COLOR_TRANSPARENT);
-            dc.drawCircle(ox+mini[0]*s,oy+mini[1]*s,s<16 ? 12 : 7);
-        }
         dc.setPenWidth(1);
         if (good) { marker(dc,ox+(x*s).toNumber(),oy+(y*s).toNumber()); }
+        // Draw last so the position marker cannot hide a nearby tile at overview zoom.
+        if (mini!=null) {
+            dc.setPenWidth(s>=16 ? 3 : (s>=8 ? 2 : 1));
+            dc.setColor(0xffff00,G.COLOR_TRANSPARENT);
+            dc.drawRectangle(ox+(mini[0]-0.5)*s,oy+(mini[1]-0.5)*s,s,s);
+            dc.setPenWidth(1);
+        }
     }
     function onUpdate(dc) {
         dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();
