@@ -36,7 +36,7 @@ class Grid(unittest.TestCase):
             )
             self.assertEqual(kml(p), {(72240, 29608)})
 
-    def test_latest_three_before_merging_areas(self):
+    def test_latest_ten_before_merging_areas(self):
         import json
         import sqlite3
 
@@ -46,7 +46,9 @@ class Grid(unittest.TestCase):
             state = Path(d)
             db = sqlite3.connect(state / "tracks.sqlite")
             db.execute("create table tracks(payload text)")
-            for t, lon in [(1, 10), (2, 20), (3, 30), (3, 30), (4, 20)]:
+            for t, lon in [(1, 10), (2, 20), (3, 30), (3, 30)] + [
+                (t, 20) for t in range(4, 12)
+            ]:
                 db.execute(
                     "insert into tracks values(?)", (json.dumps([[t, 60, lon], []]),)
                 )
@@ -58,3 +60,16 @@ class Grid(unittest.TestCase):
                 [x + 6 for x, y in areas],
                 [int(grid(60, lng)[0] / 8) for lng in (20, 30)],
             )
+
+    def test_shared_vector_geometry(self):
+        from maps import vector_tiles
+
+        tiles = list(vector_tiles([[([(10, 0), (10, 40), (10, 320)], "#6bc6ae", 2)]]))
+        self.assertEqual(len(tiles), 144)
+        self.assertEqual(
+            tiles[0], bytes([0, 0, 0, 6, 8, 2, 10, 0, 10, 255, 0, 0, 0, 0])
+        )
+        self.assertEqual(
+            tiles[12], bytes([0, 0, 0, 0, 0, 6, 8, 2, 10, 0, 10, 64, 0, 0])
+        )
+        self.assertEqual(tiles[1], b"")

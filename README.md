@@ -91,8 +91,9 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   for terrain, private land, fences or waterways. At closer zoom, gold dots
   mark other missing minis and green dots mark new hits. Counters are new
   Squadrats / new Squadratinhos in this recording.
-- The offline map covers the endpoints of the three latest distinct GPS
-  activities, merging nearby locations.
+- The plugin selects the ten latest distinct GPS tracks and skips tracks
+  already covered. Each area is centred on a track's bounds or, for routes
+  wider than one area, its final GPS point.
   Each spans 12 by 12 zoom-14 tiles (around 10 km across near Tromsø).
   Recording continues outside coverage. Reconnect after saving to refresh history.
 
@@ -133,7 +134,12 @@ this checkout refreshes an installed plugin without changing its enabled state.
 
 ### Map data and configuration
 
-Default maps are rendered locally from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+Default maps are vectors drawn by the watch at all six zoom levels. The
+computer clips roads, paths and water to cells and simplifies their geometry.
+Each cell has one coordinate stream shared across zooms. Zooming out skips
+smaller features. The only bitmap in this build is the launcher icon.
+
+Map data comes from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 under ODbL. The Overpass API receives a padded regional bounding box when
 the local 30-day map cache needs refreshing. FIT files stay local. Mint paths
 include cycleways and footpaths. Wider light lines show roads.

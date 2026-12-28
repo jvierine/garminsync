@@ -3,6 +3,8 @@ using Toybox.Activity;
 using Toybox.ActivityRecording;
 using Toybox.Graphics as G;
 using Toybox.Math;
+using Toybox.Lang;
+using Toybox.StringUtil as Codec;
 using Toybox.Position;
 using Toybox.System;
 using Toybox.WatchUi as Ui;
@@ -186,6 +188,76 @@ class RunMap extends Ui.View {
         }
         dc.setColor(0x008aff,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,6);
     }
+    var palette=[0x17252c,0x124470,0x1c3c35,0x3c95be,0x707887,0xa3b5c2,0xf6ebc9,0x57d4c3,0x6bc6ae];
+    function loadTile(id) {
+        var item=Application.loadResource(tileId(id));
+        if (!(item instanceof Lang.Array)) { return item; }
+        var data=new [0]b;
+        for (var j=0;j<item.size();j++) {
+            data.addAll(Codec.convertEncodedString(item[j], {
+            :fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,
+            :toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY
+            }));
+        }
+        return data;
+    }
+    // One transient viewport in graphics memory. Resume at feature boundaries
+    // to stay under the watch watchdog even on the busiest urban streets.
+    var canvas, cacheX, cacheY, cacheArea=-1, cacheScale=0;
+    var pending=[], remaining=0, data, cursor, limit, group;
+    function vectors(dc,ox,oy,span) {
+        if (canvas==null) {
+            canvas=G.createBufferedBitmap({:width=>454,:height=>313}).get();
+        }
+        var pen=canvas.getDc();
+        if (area!=cacheArea || span!=cacheScale || ox-cacheX>32 || cacheX-ox>32 ||
+            oy-cacheY>32 || cacheY-oy>32) {
+            cacheArea=area; cacheScale=span; cacheX=ox; cacheY=oy;
+            pen.setColor(palette[0],palette[0]); pen.clear();
+            pending=[]; data=null;
+            for (var j=0;j<12;j++) {
+                var top=oy-38+j*span;
+                if (top+span<=0 || top>=313) { continue; }
+                for (var i=0;i<12;i++) {
+                    var left=ox+32+i*span;
+                    if (left+span>0 && left<454) { pending.add([area*144+j*12+i,left,top]); }
+                }
+            }
+            remaining=pending.size();
+        }
+        var budget=900;
+        while (remaining>0 && budget>0) {
+            var tile=pending[remaining-1];
+            if (data==null) {
+                data=loadTile(tile[0]); cursor=0; limit=0; group=0;
+                budget-=12;
+            }
+            if (cursor>=limit) {
+                if (group>level || group>=4 || cursor>=data.size()) {
+                    data=null; remaining--; continue;
+                }
+                limit=cursor+2+data[cursor]*256+data[cursor+1];
+                cursor+=2; group++; continue;
+            }
+            var style=data[cursor], count=data[cursor+1]; cursor+=2;
+            budget-=count+2;
+            pen.setColor(palette[style],G.COLOR_TRANSPARENT);
+            var polygon=style<3 ? [] : null;
+            var width=style==6 ? 4 : (style==7 ? 3 : 2);
+            pen.setPenWidth(span<128 ? 1 : (span==128 ? (width+1)/2 : width));
+            var lastX=0,lastY=0;
+            for (var p=0;p<count;p++) {
+                var u=tile[1]+(data[cursor]*span+127)/255;
+                var v=tile[2]+(data[cursor+1]*span+127)/255; cursor+=2;
+                if (polygon!=null) { polygon.add([u,v]); }
+                else if (p>0) { pen.drawLine(lastX,lastY,u,v); }
+                lastX=u; lastY=v;
+            }
+            if (polygon!=null) { pen.fillPolygon(polygon); }
+        }
+        dc.drawBitmap(ox-cacheX-32,oy-cacheY+38,canvas);
+        if (remaining>0) { Ui.requestUpdate(); }
+    }
     function map(dc) {
         var mx=x, my=y;
         if (autoFit) {
@@ -203,23 +275,9 @@ class RunMap extends Ui.View {
         }
         var scale=levels[level], s=scale/8;
         var ox=195-(mx*s).toNumber(), oy=195-(my*s).toNumber();
-        var keep={}, i,j,px,py;
-        var side=level<3 ? 3 : 12;
-        var span=level<3 ? scale*4 : scale;
-        var base=area*459+(level<3 ? level*9 : 27+(level-3)*144);
-        for (j=0;j<side;j++) {
-            py=oy+j*span;
-            if (py+span<=70 || py>=319) { continue; }
-            for (i=0;i<side;i++) {
-                px=ox+i*span;
-                if (px+span<=0 || px>=390) { continue; }
-                var id=base+j*side+i;
-                if (!images.hasKey(id)) { images[id]=Ui.loadResource(tileId(id)); }
-                dc.drawBitmap(px,py,images[id]);
-                keep[id]=images[id];
-            }
-        }
-        images=keep;
+        var i,j,px,py;
+        if (vectorMap()) { vectors(dc,ox,oy,scale); }
+        else { raster(dc,ox,oy,scale); }
         if (s>=16) {
             for (j=0;j<96;j++) {
                 py=oy+j*s;
@@ -258,6 +316,26 @@ class RunMap extends Ui.View {
             dc.drawRectangle(ox+(mini[0]-0.5)*s,oy+(mini[1]-0.5)*s,s,s);
             dc.setPenWidth(1);
         }
+    }
+    function raster(dc,ox,oy,scale) {
+        var keep={}, i,j,px,py;
+        var side=level<3 ? 3 : 12;
+        var span=level<3 ? scale*4 : scale;
+        var base=area*459+(level<3 ? level*9 : 27+(level-3)*144);
+
+        for (j=0;j<side;j++) {
+            py=oy+j*span;
+            if (py+span<=70 || py>=319) { continue; }
+            for (i=0;i<side;i++) {
+                px=ox+i*span;
+                if (px+span<=0 || px>=390) { continue; }
+                var id=base+j*side+i;
+                if (!images.hasKey(id)) { images[id]=loadTile(id); }
+                dc.drawBitmap(px,py,images[id]);
+                keep[id]=images[id];
+            }
+        }
+        images=keep;
     }
     function onUpdate(dc) {
         dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();

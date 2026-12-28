@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image
 from shapely.geometry import LineString, box
 from shapely.ops import polygonize, unary_union
 from tracks import degrees, grid
@@ -50,8 +50,6 @@ def streets(state, left, top):
 def render(state, left, top):
     ways = streets(state, left, top)
     w = SIZE * SIDE
-    im = Image.new("RGB", (w, w), "#17252c")
-    d = ImageDraw.Draw(im)
     layers = [[] for _ in range(7)]
     coasts = []
     bounds = box(0, 0, w, w)
@@ -96,6 +94,7 @@ def render(state, left, top):
                 (pts, "#124470" if tags.get("natural") == "water" else "#1c3c35", 0)
             )
     # OSM coastlines run with water on the right. Screen y increases south.
+    sea = []
     if coasts:
         lines = unary_union(coasts).intersection(bounds)
         for poly in polygonize(unary_union([bounds.boundary, lines])):
@@ -105,16 +104,11 @@ def render(state, left, top):
             p = line.interpolate(max(0, t - 0.01))
             q = line.interpolate(t + 0.01)
             if (q.x - p.x) * (point.y - p.y) - (q.y - p.y) * (point.x - p.x) > 0:
-                d.polygon(list(poly.exterior.coords), fill="#124470")
+                sea.append((list(poly.exterior.coords), "#124470", 0))
                 for hole in poly.interiors:
-                    d.polygon(list(hole.coords), fill="#17252c")
-    for layer in layers:
-        for pts, color, width in layer:
-            if width:
-                d.line(pts, color, width)
-            else:
-                d.polygon(pts, fill=color)
-    return im
+                    sea.append((list(hole.coords), "#17252c", 0))
+    layers.insert(0, sea)
+    return vector_tiles(layers)
 
 
 def cycle(path, left, top):
@@ -136,3 +130,100 @@ def cycle(path, left, top):
                     (col * SIZE, row * SIZE),
                 )
         return im
+
+
+def vector_tiles(layers):
+    """One clipped geometry stream per z14 cell, shared across detail zooms."""
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+
+    styles = [
+        "#17252c",
+        "#124470",
+        "#1c3c35",
+        "#3c95be",
+        "#707887",
+        "#a3b5c2",
+        "#f6ebc9",
+        "#57d4c3",
+        "#6bc6ae",
+    ]
+    features = []
+    for layer in layers:
+        for pts, color, width in layer:
+            if width:
+                shape = LineString(pts)
+            else:
+                shape = Polygon(pts)
+                if not shape.is_valid:
+                    shape = shape.buffer(0)
+            shape = shape.simplify(1.15)
+            if not shape.is_empty and (width or shape.area > 16):
+                features.append((shape, styles.index(color)))
+    tree = STRtree([item[0] for item in features])
+    for j in range(SIDE):
+        for i in range(SIDE):
+            x, y = i * SIZE, j * SIZE
+            bounds = box(x, y, x + SIZE, y + SIZE)
+            # A road is stored once. A two-byte length lets a zoomed-out
+            # view skip a whole detail group without decoding its points.
+            groups = [bytearray() for _ in range(4)]
+
+            def emit(shape, style, x=x, y=y, groups=groups):
+                if shape.is_empty:
+                    return
+                if hasattr(shape, "geoms"):
+                    for part in shape.geoms:
+                        emit(part, style)
+                    return
+                if shape.geom_type == "Polygon":
+                    outline = shape.exterior
+                    if len(outline.coords) > 63 or shape.interiors:
+                        l, t, r, b = shape.bounds
+                        if r - l > b - t:
+                            pair = (
+                                box(l, t, (l + r) / 2, b),
+                                box((l + r) / 2, t, r, b),
+                            )
+                        else:
+                            pair = (
+                                box(l, t, r, (t + b) / 2),
+                                box(l, (t + b) / 2, r, b),
+                            )
+                        if shape.area > 1:
+                            for half in pair:
+                                emit(shape.intersection(half), style)
+                        return
+                elif shape.geom_type == "LineString" and style >= 3:
+                    outline = shape
+                else:
+                    return
+                l, t, r, b = outline.bounds
+                size = max(r - l, b - t)
+                if style == 6 or (style < 3 and size >= 80):
+                    first = 0
+                elif style == 7 or size >= 95:
+                    first = 1
+                elif size >= 42:
+                    first = 2
+                else:
+                    first = 3
+                stream = groups[first]
+                coords = [
+                    (round((u - x) * 255 / SIZE), round((v - y) * 255 / SIZE))
+                    for u, v in outline.coords
+                ]
+                for k in range(0, len(coords) - 1, 254):
+                    part = coords[k : k + 255]
+                    stream.extend((style, len(part)))
+                    for point in part:
+                        stream.extend(point)
+
+            for idx in sorted(tree.query(bounds)):
+                shape, style = features[idx]
+                emit(shape.intersection(bounds), style)
+            yield (
+                b"".join(len(g).to_bytes(2, "big") + g for g in groups)
+                if any(groups)
+                else b""
+            )

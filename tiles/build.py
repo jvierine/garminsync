@@ -1,3 +1,4 @@
+import base64
 import fcntl
 import hashlib
 import json
@@ -46,33 +47,46 @@ def signing_key(state):
 def centers(state, override):
     db = sqlite3.connect(state / "tracks.sqlite")
     points = sorted(
-        [
-            json.loads(v)[0]
+        (
+            json.loads(v)
             for (v,) in db.execute(
                 "select payload from tracks where payload like '[[%'"
             )
-        ],
+        ),
         reverse=True,
     )
     db.close()
     if override:
-        points = [(0, *override)]
-    # The same activity can appear in both the watch and Connect archives.
-    # Limit by distinct GPS end times before merging nearby map centres.
+        points = [((0, *override), [])]
+    # Copies of a FIT activity share a GPS end time.
     latest = {}
-    for t, lat, lon in points:
-        latest.setdefault(t, (lat, lon))
-        if len(latest) == 3:
+    for (t, lat, lon), ids in points:
+        latest.setdefault(t, (lat, lon, ids))
+        if len(latest) == 10:
             break
     result = []
-    for lat, lon in latest.values():
+    for lat, lon, ids in latest.values():
         x, y = grid(lat, lon)
-        a, b = int(x / 8) - 6, int(y / 8) - 6
-        if not any(max(abs(a - i), abs(b - j)) < 6 for i, j in result):
-            result.append((a, b))
+        end = (int(x / 8), int(y / 8))
+        cells = {(i // 8, j // 8) for i, j in (divmod(k, 131072) for k in ids)}
+        cells.add(end)
+
+        def covered(cell):
+            return any(
+                a <= cell[0] < a + 12 and b <= cell[1] < b + 12 for a, b in result
+            )
+
+        if all(map(covered, cells)):
+            continue
+        xx, yy = zip(*cells)
+        if max(xx) - min(xx) < 12 and max(yy) - min(yy) < 12:
+            cx, cy = (min(xx) + max(xx) + 1) // 2, (min(yy) + max(yy) + 1) // 2
+        else:
+            cx, cy = end
+        result.append((cx - 6, cy - 6))
     if not result:
         raise ValueError("No GPS activities. Specify center in settings.")
-    return result, grid(*points[0][1:])
+    return result, grid(*points[0][0][1:])
 
 
 def kml(path):
@@ -104,12 +118,12 @@ def generate(out, areas, center, cells, state, pack):
             )
     icon.save(res / "icon.png")
     xml = ["<drawables>", '<bitmap id="LauncherIcon" filename="icon.png"/>']
+    resources = ["<jsonDataResources>"]
     ids = []
     bits = []
     large = []
     parents = {(x // 8, y // 8) for x, y in cells}
     for a, b in areas:
-        im = cycle(pack, a, b) if pack else render(state, a, b)
         bits.append(
             [
                 "".join(
@@ -124,6 +138,19 @@ def generate(out, areas, center, cells, state, pack):
                 for j in range(12)
             ]
         )
+        if not pack:
+            for stream in render(state, a, b):
+                name = f"M{len(ids)}"
+                chunks = [
+                    base64.b64encode(stream[k : k + 1200]).decode()
+                    for k in range(0, len(stream), 1200)
+                ]
+                resources.append(
+                    f'<jsonData id="{name}">{json.dumps(chunks)}</jsonData>'
+                )
+                ids.append("Rez.JsonData." + name)
+            continue
+        im = cycle(pack, a, b)
         for width in (16, 32, 64, 128, 256, 384):
             if width <= 64:
                 from PIL import ImageFilter
@@ -163,6 +190,7 @@ def generate(out, areas, center, cells, state, pack):
                     )
                     ids.append("Rez.Drawables." + name)
     (res / "tiles.xml").write_text("\n".join(xml + ["</drawables>"]))
+    (res / "vectors.xml").write_text("\n".join(resources + ["</jsonDataResources>"]))
     data = [
         [a * 8 for a, b in areas],
         [b * 8 for a, b in areas],
@@ -175,6 +203,10 @@ def generate(out, areas, center, cells, state, pack):
         print("function makeAtlas(){return " + json.dumps(data) + ";}", file=f)
         print(
             'function credit(){return "' + ("© Thunderforest" if pack else "") + '";}',
+            file=f,
+        )
+        print(
+            "function vectorMap(){return " + ("false" if pack else "true") + ";}",
             file=f,
         )
         print("function tileId(id){switch(id/24){", file=f)
