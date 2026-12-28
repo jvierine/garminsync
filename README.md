@@ -95,8 +95,8 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   around you. BACK restores auto zoom and switches targets during a run. Hold UP for the map legend.
 - A yellow square marks the nearest missing Squadratinho. Mini gives straight-line
   distance in metres to its boundary within the active map. It does not account
-  for terrain, private land, fences or waterways. At closer zoom, gold dots
-  mark other missing minis and green dots mark new hits. Counters are new
+  for terrain, private land, fences or waterways. Yellow dots mark missing
+  Squadratinhos in the vector overview. Green dots mark new hits. Counters are new
   Squadrats / new Squadratinhos in this recording.
 - The plugin selects the ten latest distinct GPS tracks and skips tracks
   already covered. Each area is centred on a track's bounds or, for routes

@@ -138,6 +138,9 @@ class RunMap extends Ui.View {
         var k=key(i,j);
         if (fresh.hasKey(k) || bits[area][j].substring(i,i+1).equals("1")) { return; }
         fresh[k]=true;
+        if (cacheArea==area && cacheScale<=64 && canvas!=null) {
+            overviewDot(canvas.getDc(),cacheX+32,cacheY-38,cacheScale/8,i,j,true);
+        }
         small++;
         var group="p"+key((i/8)*8,(j/8)*8);
         if (large[area][j/8].substring(i/8,i/8+1).equals("0") && !fresh.hasKey(group)) {
@@ -222,6 +225,24 @@ class RunMap extends Ui.View {
     // to stay under the watch watchdog even on the busiest urban streets.
     var canvas, cacheX, cacheY, cacheArea=-1, cacheScale=0;
     var pending=[], remaining=0, data, cursor, limit, group;
+    // Paint overview dots once per cached tile. Keep paths visible at low zoom.
+    function overviewDot(dc,ox,oy,s,i,j,hit) {
+        var cx=ox+i*s+s/2, cy=oy+j*s+s/2;
+        dc.setColor(hit ? 0x31efb1 : 0xffdf30,G.COLOR_TRANSPARENT);
+        if (s==8) { dc.fillCircle(cx,cy,1); }
+        else { dc.drawPoint(cx,cy); }
+    }
+    function overviewTile(dc,ox,oy,s,pos) {
+        var left=(pos%12)*8, top=(pos/12)*8;
+        for (var j=top;j<top+8;j++) {
+            var row=bits[area][j];
+            for (var i=left;i<left+8;i++) {
+                if (row.substring(i,i+1).equals("0")) {
+                    overviewDot(dc,ox,oy,s,i,j,fresh.size()>0 && fresh.hasKey(key(i,j)));
+                }
+            }
+        }
+    }
     function vectors(dc,ox,oy,span) {
         if (canvas==null) {
             canvas=G.createBufferedBitmap({:width=>454,:height=>313}).get();
@@ -251,6 +272,10 @@ class RunMap extends Ui.View {
             }
             if (cursor>=limit) {
                 if (group>level || group>=4 || cursor>=data.size()) {
+                    if (span<=64) {
+                        overviewTile(pen,cacheX+32,cacheY-38,span/8,tile[0]%144);
+                        budget-=220;
+                    }
                     data=null; remaining--; continue;
                 }
                 limit=cursor+2+data[cursor]*256+data[cursor+1];
