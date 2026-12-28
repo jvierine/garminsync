@@ -73,7 +73,10 @@ index. Original FIT files are preserved without decoding. Check the inventory
 for data outside the index. There is no direct Connect login or cloud polling.
 
 ## Optional Tile Run app for Forerunner 165
-![Tile Run on a Forerunner 165 showing the Tromsø vector map and a missing Squadratinho 209 metres away](docs/tile-run.png)
+
+| Squadratinhos (yellow) | Squadrats (red) |
+|:---:|:---:|
+| ![Running with the nearest missing Squadratinho outlined in yellow](docs/squadratinhos.png) | ![Running with missing Squadrats outlined in red](docs/squadrats.png) |
 
 Tile Run records a GPS run on the watch. The map is north up. Kilometres are
 above the map. The blue dot is your position and the white arrow shows the
