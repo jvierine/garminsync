@@ -91,7 +91,8 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   for terrain, private land, fences or waterways. At closer zoom, gold dots
   mark other missing minis and green dots mark new hits. Counters are new
   Squadrats / new Squadratinhos in this recording.
-- The offline map covers up to three areas based on recent GPS endpoints.
+- The offline map covers the endpoints of the three latest distinct GPS
+  activities, merging nearby locations.
   Each spans 12 by 12 zoom-14 tiles (around 10 km across near Tromsø).
   Recording continues outside coverage. Reconnect after saving to refresh history.
 

@@ -57,14 +57,19 @@ def centers(state, override):
     db.close()
     if override:
         points = [(0, *override)]
-    result = []
+    # The same activity can appear in both the watch and Connect archives.
+    # Limit by distinct GPS end times before merging nearby map centres.
+    latest = {}
     for t, lat, lon in points:
+        latest.setdefault(t, (lat, lon))
+        if len(latest) == 3:
+            break
+    result = []
+    for lat, lon in latest.values():
         x, y = grid(lat, lon)
         a, b = int(x / 8) - 6, int(y / 8) - 6
         if not any(max(abs(a - i), abs(b - j)) < 6 for i, j in result):
             result.append((a, b))
-        if len(result) == 3:
-            break
     if not result:
         raise ValueError("No GPS activities. Specify center in settings.")
     return result, grid(*points[0][1:])

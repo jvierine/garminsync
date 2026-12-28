@@ -35,3 +35,26 @@ class Grid(unittest.TestCase):
                 + "</coordinates></LinearRing></outerBoundaryIs></Polygon></kml>"
             )
             self.assertEqual(kml(p), {(72240, 29608)})
+
+    def test_latest_three_before_merging_areas(self):
+        import json
+        import sqlite3
+
+        from build import centers
+
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d)
+            db = sqlite3.connect(state / "tracks.sqlite")
+            db.execute("create table tracks(payload text)")
+            for t, lon in [(1, 10), (2, 20), (3, 30), (3, 30), (4, 20)]:
+                db.execute(
+                    "insert into tracks values(?)", (json.dumps([[t, 60, lon], []]),)
+                )
+            db.commit()
+            db.close()
+            areas, position = centers(state, None)
+            self.assertEqual(position, grid(60, 20))
+            self.assertEqual(
+                [x + 6 for x, y in areas],
+                [int(grid(60, lng)[0] / 8) for lng in (20, 30)],
+            )
