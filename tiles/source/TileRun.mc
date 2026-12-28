@@ -34,7 +34,10 @@ class Keys extends Ui.BehaviorDelegate {
     function onBack() {
         if (view.about) { view.about=false; Ui.requestUpdate(); return true; }
         if (view.session == null) { return false; }
-        if (view.session.isRecording()) { view.toggle(); }
+        if (view.session.isRecording()) {
+            view.focusMini=!view.focusMini;
+            view.zoom(0);
+        }
         else { view.finish(); System.exit(); }
         return true;
     }
@@ -45,7 +48,7 @@ class Keys extends Ui.BehaviorDelegate {
 
 class RunMap extends Ui.View {
     var about=false, session=null, startFailed=false;
-    var levels=[16,32,64,128,256,384], level=3, autoFit=true;
+    var levels=[16,32,64,128,256,384], level=3, autoFit=true, focusMini=false;
     var target, mini, meters=0, heading, history=[], head=0;
     var x=48.0, y=48.0, area=0, good=false, outside=false;
     var atlas, bits, large, fresh, big=0, small=0, savedKm=0.0;
@@ -186,11 +189,16 @@ class RunMap extends Ui.View {
     function map(dc) {
         var mx=x, my=y;
         if (autoFit) {
-            level=3;
-            if (target!=null) {
-                mx=(x+target[0])/2; my=(y+target[1])/2;
-                while (level>0 && ((mx>x ? mx-x : x-mx)+4)*levels[level]>1080 ||
-                       level>0 && ((my>y ? my-y : y-my)+4)*levels[level]>880) { level--; }
+            var goal=focusMini ? mini : target;
+            var half=focusMini ? 0.5 : 4;
+            level=focusMini ? 5 : 3;
+            if (goal!=null) {
+                mx=(x+goal[0])/2; my=(y+goal[1])/2;
+                var width=(mx>x ? mx-x : x-mx)+half;
+                var height=(my>y ? my-y : y-my)+half;
+                // Leave room for the position arrow and the round display corners.
+                while (level>0 && (width*levels[level]>1040 ||
+                                    height*levels[level]>800)) { level--; }
             }
         }
         var scale=levels[level], s=scale/8;
