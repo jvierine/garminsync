@@ -80,13 +80,16 @@ above the map. The blue dot is your position and the white arrow shows the
 direction of mean GPS velocity over the last 30 seconds. It needs at least
 three seconds and eight metres of displacement. The heading resets after a GPS gap.
 
+- Tile Run uses physical buttons only. It ignores touchscreen gestures.
+- Blue READY means GPS is locked but recording has not started. Green RUNNING
+  means recording is active. Orange PAUSED means recording is stopped temporarily.
 - Press START after GPS lock to run. START pauses or resumes.
   While recording, press BACK (bottom right) to alternate between framing
   your location with the nearest missing Squadrat or Squadratinho.
   When paused, BACK saves and exits.
 - Red outlines show missing Squadrats. Auto zoom fits you and the nearest
   missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
-  around you. Tap to restore the selected framing. Hold UP for the map legend.
+  around you. BACK restores auto zoom and switches targets during a run. Hold UP for the map legend.
 - A yellow square marks the nearest missing Squadratinho. Mini gives straight-line
   distance in metres to its boundary within the active map. It does not account
   for terrain, private land, fences or waterways. At closer zoom, gold dots

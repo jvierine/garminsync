@@ -28,9 +28,9 @@ class TileRun extends Application.AppBase {
     }
 }
 
-class Keys extends Ui.BehaviorDelegate {
+class Keys extends Ui.InputDelegate {
     var view;
-    function initialize(v) { BehaviorDelegate.initialize(); view=v; }
+    function initialize(v) { InputDelegate.initialize(); view=v; }
     function onMenu() { view.about=!view.about; Ui.requestUpdate(); return true; }
     function onSelect() { view.toggle(); return true; }
     function onBack() {
@@ -45,7 +45,24 @@ class Keys extends Ui.BehaviorDelegate {
     }
     function onNextPage() { view.zoom(-1); return true; }
     function onPreviousPage() { view.zoom(1); return true; }
-    function onTap(evt) { view.zoom(0); return true; }
+    // BehaviorDelegate can translate swipes into page/back actions before
+    // raw gesture handlers run. Only dispatch the FR165 physical keys.
+    function onKey(evt) {
+        switch (evt.getKey()) {
+            case Ui.KEY_ENTER: return onSelect();
+            case Ui.KEY_ESC: return onBack();
+            case Ui.KEY_UP: return onPreviousPage();
+            case Ui.KEY_DOWN: return onNextPage();
+            case Ui.KEY_MENU: return onMenu();
+        }
+        return false;
+    }
+    function onTap(evt) { return true; }
+    function onSwipe(evt) { return true; }
+    function onHold(evt) { return true; }
+    function onRelease(evt) { return true; }
+    function onDrag(evt) { return true; }
+    function onFlick(evt) { return true; }
 }
 
 class RunMap extends Ui.View {
@@ -343,29 +360,38 @@ class RunMap extends Ui.View {
             label(dc,68,G.FONT_SMALL,"Tile Run",G.COLOR_WHITE);
             label(dc,116,G.FONT_XTINY,"Squadrat",0xff653e);
             label(dc,150,G.FONT_XTINY,"Squadratinho",0xffca32);
-            label(dc,194,G.FONT_XTINY,"Tap for auto zoom",G.COLOR_WHITE);
+            label(dc,194,G.FONT_XTINY,"BACK swaps target",G.COLOR_WHITE);
             label(dc,236,G.FONT_XTINY,"© OpenStreetMap",0x9caeb6);
             label(dc,267,G.FONT_XTINY,"contributors / ODbL",0x9caeb6);
             label(dc,303,G.FONT_XTINY,credit(),0x9caeb6);
             return;
         }
-        dc.setClip(0,70,390,249);
+        dc.setClip(0,82,390,237);
         if (!outside) { map(dc); }
         else { label(dc,195,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
         dc.clearClip();
-        var status=!good ? "Waiting for GPS" : "START to run";
+        var state=good ? "READY" : "GPS";
+        var bg=0x102433, fg=0x96d9ff, ink=G.COLOR_WHITE;
+        var status=good ? "START to run" : "Waiting for GPS";
         var footer=good && !outside && mini!=null ? "Mini "+(mini[2]*meters+0.5).toNumber()+" m" : "";
         if (session!=null) {
             var m=Activity.getActivityInfo().elapsedDistance;
             if (m!=null) { savedKm=m/1000.0; }
-            if (!session.isRecording()) { status=startFailed ? "Start failed" : "BACK saves"; }
-            else if (good) {
-                status=outside ? "No map" : (mini==null ? "No new minis" : "Mini "+(mini[2]*meters+0.5).toNumber()+" m");
+            if (session.isRecording()) {
+                state="RUNNING"; bg=0x003a26; fg=0x55ff98;
+                status=!good ? "GPS lost" : (outside ? "No map" : (mini==null ? "No new minis" : footer));
                 footer="+"+big+" / +"+small;
+            } else {
+                state=startFailed ? "ERROR" : "PAUSED";
+                bg=0xffad23; fg=0x151009; ink=fg;
+                status=startFailed ? "Start failed" : "START resumes";
+                footer="BACK saves";
             }
-            else { status="GPS lost"; }
         }
-        label(dc,43,G.FONT_LARGE,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
+        dc.setColor(bg,G.COLOR_TRANSPARENT);
+        dc.fillRectangle(0,0,390,82);
+        label(dc,24,G.FONT_XTINY,state,fg);
+        label(dc,57,G.FONT_LARGE,savedKm.format("%.2f")+" km",ink);
         label(dc,334,G.FONT_XTINY,status,0x60f6d1);
         label(dc,361,G.FONT_XTINY,footer,0x9caeb6);
     }
