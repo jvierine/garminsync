@@ -132,10 +132,10 @@ def generate(out, areas, center, cells, state, pack):
                         name = f"M{len(ids)}"
                         n = width * 4
                         reduced.crop((i * n, j * n, (i + 1) * n, (j + 1) * n)).quantize(
-                            16
+                            16, dither=Image.Dither.NONE
                         ).save(res / (name + ".png"))
                         xml.append(
-                            f'<bitmap id="{name}" filename="{name}.png" compress="true"/>'
+                            f'<bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>'
                         )
                         ids.append("Rez.Drawables." + name)
                 continue
@@ -150,9 +150,11 @@ def generate(out, areas, center, cells, state, pack):
                             if width == 384
                             else Image.Resampling.BOX,
                         )
-                    tile.quantize(16).save(res / (name + ".png"))
+                    tile.quantize(16, dither=Image.Dither.NONE).save(
+                        res / (name + ".png")
+                    )
                     xml.append(
-                        f'<bitmap id="{name}" filename="{name}.png" compress="true"/>'
+                        f'<bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>'
                     )
                     ids.append("Rez.Drawables." + name)
     (res / "tiles.xml").write_text("\n".join(xml + ["</drawables>"]))
