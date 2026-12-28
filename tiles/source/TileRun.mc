@@ -1,6 +1,7 @@
 using Toybox.Application;
 using Toybox.Activity;
 using Toybox.ActivityRecording;
+using Toybox.Attention;
 using Toybox.Graphics as G;
 using Toybox.Math;
 using Toybox.Lang;
@@ -40,7 +41,7 @@ class Keys extends Ui.InputDelegate {
             view.focusMini=!view.focusMini;
             view.zoom(0);
         }
-        else { view.finish(); System.exit(); }
+        else { view.finish(); Ui.requestUpdate(); }
         return true;
     }
     function onNextPage() { view.zoom(-1); return true; }
@@ -48,6 +49,10 @@ class Keys extends Ui.InputDelegate {
     // BehaviorDelegate can translate swipes into page/back actions before
     // raw gesture handlers run. Only dispatch the FR165 physical keys.
     function onKey(evt) {
+        if (view.saved) {
+            if (evt.getKey()==Ui.KEY_ESC || evt.getKey()==Ui.KEY_ENTER) { System.exit(); }
+            return true;
+        }
         switch (evt.getKey()) {
             case Ui.KEY_ENTER: return onSelect();
             case Ui.KEY_ESC: return onBack();
@@ -66,6 +71,7 @@ class Keys extends Ui.InputDelegate {
 }
 
 class RunMap extends Ui.View {
+    var saved=false, saveFailed=false;
     var about=false, session=null, startFailed=false;
     var levels=[16,32,64,128,256,384], level=3, autoFit=true, focusMini=false;
     var target, mini, meters=0, heading, history=[], head=0;
@@ -91,6 +97,7 @@ class RunMap extends Ui.View {
         Ui.requestUpdate();
     }
     function toggle() {
+        saveFailed=false;
         if (session==null) {
             if (!good) { return; }
             session=ActivityRecording.createSession({:name=>"Tile Run",:sport=>Activity.SPORT_RUNNING});
@@ -102,8 +109,13 @@ class RunMap extends Ui.View {
     function finish() {
         if (session!=null) {
             if (session.isRecording()) { session.stop(); }
-            session.save();
+            var m=Activity.getActivityInfo().elapsedDistance;
+            if (m!=null) { savedKm=m/1000.0; }
+            saveFailed=!session.save();
+            if (saveFailed) { return; }
             session=null;
+            saved=true;
+            Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
         }
     }
     function fix(info as Position.Info) as Void {
@@ -143,9 +155,20 @@ class RunMap extends Ui.View {
         }
         small++;
         var group="p"+key((i/8)*8,(j/8)*8);
-        if (large[area][j/8].substring(i/8,i/8+1).equals("0") && !fresh.hasKey(group)) {
+        var newBig=large[area][j/8].substring(i/8,i/8+1).equals("0") && !fresh.hasKey(group);
+        if (newBig) {
             fresh[group]=true; big++;
         }
+        alertTile(newBig);
+    }
+    function alertTile(newBig) {
+        var pulses=[new Attention.VibeProfile(100,160)];
+        if (newBig) {
+            pulses.add(new Attention.VibeProfile(0,120));
+            pulses.add(new Attention.VibeProfile(100,260));
+        }
+        Attention.vibrate(pulses);
+        Attention.playTone(newBig ? Attention.TONE_SUCCESS : Attention.TONE_MSG);
     }
     function label(dc,cy,font,text,color) {
         dc.setColor(color,G.COLOR_TRANSPARENT);
@@ -381,6 +404,16 @@ class RunMap extends Ui.View {
     }
     function onUpdate(dc) {
         dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();
+        if (saved) {
+            label(dc,56,G.FONT_SMALL,"Run saved",0x55ff98);
+            label(dc,106,G.FONT_LARGE,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
+            label(dc,162,G.FONT_XTINY,"New Squadrats",0xff734b);
+            label(dc,199,G.FONT_LARGE,big.toString(),G.COLOR_WHITE);
+            label(dc,251,G.FONT_XTINY,"New Squadratinhos",0xffdf30);
+            label(dc,288,G.FONT_LARGE,small.toString(),G.COLOR_WHITE);
+            label(dc,341,G.FONT_XTINY,"BACK to exit",0x9caeb6);
+            return;
+        }
         if (about) {
             label(dc,68,G.FONT_SMALL,"Tile Run",G.COLOR_WHITE);
             label(dc,116,G.FONT_XTINY,"Squadrat",0xff653e);
@@ -407,10 +440,11 @@ class RunMap extends Ui.View {
                 status=!good ? "GPS lost" : (outside ? "No map" : (mini==null ? "No new minis" : footer));
                 footer="+"+big+" / +"+small;
             } else {
-                state=startFailed ? "ERROR" : "PAUSED";
+                state=(startFailed || saveFailed) ? "ERROR" : "PAUSED";
                 bg=0xffad23; fg=0x151009; ink=fg;
                 status=startFailed ? "Start failed" : "START resumes";
                 footer="BACK saves";
+                if (saveFailed) { status="Save failed"; footer="BACK retries"; }
             }
         }
         dc.setColor(bg,G.COLOR_TRANSPARENT);

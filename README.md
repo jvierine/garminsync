@@ -89,7 +89,12 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
 - Press START after GPS lock to run. START pauses or resumes.
   While recording, press BACK (bottom right) to alternate between framing
   your location with the nearest missing Squadrat or Squadratinho.
-  When paused, BACK saves and exits.
+  When paused, BACK saves and shows distance and both new tile counts.
+  Press BACK or START to exit the summary.
+- A new Squadratinho triggers one vibration and a message tone. A new Squadrat
+  triggers two pulses and a success tone. When you collect both at once,
+  both counters advance and only the Squadrat alert plays. Revisiting a tile
+  during the same run is silent.
 - Red outlines show missing Squadrats. Auto zoom fits you and the nearest
   missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
   around you. BACK restores auto zoom and switches targets during a run. Hold UP for the map legend.
