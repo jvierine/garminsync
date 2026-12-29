@@ -329,4 +329,35 @@ dialog h2 {
     font-size: 14px;
   }
 }
-.preview img {clip-path: inset(0 0 0 2px)}
+.preview img {
+  clip-path: inset(0 0 0 2px);
+}
+#googleButton {
+  min-height: 40px;
+  display: flex;
+  justify-content: center;
+}
+#googleNote,
+#custom p {
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #476059;
+  font-size: 0.9rem;
+  margin: 16px 0;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+#linkedGoogle {
+  font-size: 0.9rem;
+  color: #096856;
+}

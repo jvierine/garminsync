@@ -23,8 +23,75 @@ async function api(action, data = {}) {
   return result;
 }
 window.addEventListener("unhandledrejection", (e) => notify(e.reason.message));
+let googleScript,
+  attempt = 0;
+async function googleButton(link) {
+  const current = ++attempt;
+  const target = $("googleButton");
+  target.replaceChildren();
+  $("googleNote").textContent = link
+    ? "Choose a Google account to use with your current coverage and watches."
+    : "Already have a username? Sign in with it first, then select Link Google to keep your tiles.";
+  try {
+    if (!googleScript) {
+      googleScript = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.onload = resolve;
+        script.onerror = () => {
+          googleScript = null;
+          reject(Error("Google unavailable"));
+        };
+        document.head.append(script);
+      });
+    }
+    const [config] = await Promise.all([
+      api("google-start", { link }),
+      googleScript,
+    ]);
+    if (current !== attempt || !$("auth").open) return;
+    google.accounts.id.initialize({
+      client_id: config.client,
+      nonce: config.nonce,
+      auto_select: false,
+      callback: async ({ credential }) => {
+        if (current !== attempt || !$("auth").open) return;
+        try {
+          await api("google", { credential, link, nonce: config.nonce });
+          location.replace(location.pathname);
+        } catch (err) {
+          $("problem").textContent = err.message;
+          googleButton(link);
+        }
+      },
+    });
+    google.accounts.id.renderButton(target, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      width: Math.min(358, target.clientWidth),
+    });
+  } catch {
+    if (current === attempt)
+      $("googleNote").textContent = "Google sign-in is currently unavailable.";
+  }
+}
+$("auth").addEventListener("close", () => {
+  attempt++;
+  $("credentials").reset();
+  $("googleButton").replaceChildren();
+});
+$("linkGoogle").onclick = () => {
+  $("custom").hidden = true;
+  $("title").textContent = "Link Google";
+  $("problem").textContent = "";
+  $("auth").showModal();
+  googleButton(true);
+};
 function auth(create) {
   registering = create;
+  $("custom").hidden = false;
   $("title").textContent = $("submit").textContent = create
     ? "Create account"
     : "Sign in";
@@ -33,7 +100,10 @@ function auth(create) {
     ? "new-password"
     : "current-password";
   $("problem").textContent = "";
-  $("auth").showModal();
+  if (!$("auth").open) {
+    $("auth").showModal();
+    googleButton(false);
+  }
 }
 $("join").onclick = () => auth(true);
 $("account").onclick = async () => {
@@ -185,6 +255,8 @@ async function refresh(recenter = false) {
   $("home").hidden = true;
   $("account").textContent = "Sign out";
   $("who").textContent = user.name;
+  $("linkGoogle").hidden = user.google;
+  $("linkedGoogle").hidden = !user.google;
   const big = user.cells.reduce((n, c) => n + c[0], 0);
   $("big").textContent = big.toLocaleString();
   $("mini").textContent = (user.cells.length - big).toLocaleString();

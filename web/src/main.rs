@@ -1,3 +1,4 @@
+mod google;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
     body::Bytes,
@@ -39,6 +40,20 @@ fn fail(n: u16, s: &str) -> Response {
 }
 fn cookie(t: &str, age: u32) -> Response {
     ([(header::SET_COOKIE,format!("__Secure-tilerun={t}; Secure; HttpOnly; SameSite=Strict; Path=/tilerun/; Max-Age={age}"))],Json(json!({"ok":true}))).into_response()
+}
+fn issue_session(c: &Connection, u: i64) -> Result<Response> {
+    let t = secret();
+    c.execute(
+        "INSERT INTO sessions VALUES(?,?,unixepoch()+2592000)",
+        params![hash(&t), u],
+    )?;
+    Ok(cookie(&t, 2592000))
+}
+fn cookie_value<'a>(h: &'a HeaderMap, prefix: &str) -> &'a str {
+    header_str(h, "cookie")
+        .split(';')
+        .find_map(|p| p.trim().strip_prefix(prefix))
+        .unwrap_or("")
 }
 fn arg<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()
@@ -232,9 +247,11 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             c.last_insert_rowid()
         } else {
             let row = c
-                .query_row("SELECT id,digest FROM users WHERE name=?", [name], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-                })
+                .query_row(
+                    "SELECT id,digest FROM users WHERE name=? AND digest IS NOT NULL",
+                    [name],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                )
                 .optional()?;
             let denied = || fail(401, "Check your username and password");
             let Some((id, digest)) = row else {
@@ -250,19 +267,12 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             }
             id
         };
-        let t = secret();
-        c.execute(
-            "INSERT INTO sessions VALUES(?,?,unixepoch()+2592000)",
-            params![hash(&t), u],
-        )?;
-        return Ok(cookie(&t, 2592000));
+        return issue_session(&c, u);
     }
-    let t = hash(
-        header_str(&h, "cookie")
-            .split(';')
-            .find_map(|p| p.trim().strip_prefix("__Secure-tilerun="))
-            .unwrap_or(""),
-    );
+    let t = hash(cookie_value(&h, "__Secure-tilerun="));
+    if matches!(action, "google-start" | "google") {
+        return google::handle(&mut c, &h, action, &v, &t);
+    }
     let Some(u) = c
         .query_row(
             "SELECT uid FROM sessions WHERE token=? AND expires>unixepoch()",
@@ -305,7 +315,12 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 .prepare("SELECT big,x,y FROM cells WHERE uid=?")?
                 .query_map([u], |r| Ok([r.get::<_, u32>(0)?, r.get(1)?, r.get(2)?]))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            json!({"name":name,"devices":devices,"cells":cells})
+            let google: bool = c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM google_accounts WHERE uid=?)",
+                [u],
+                |r| r.get(0),
+            )?;
+            json!({"name":name,"devices":devices,"cells":cells,"google":google})
         }
         _ if import => {
             let Ok(keys) = worker(action, &data) else {
@@ -330,10 +345,12 @@ async fn api(
     h: HeaderMap,
     data: Bytes,
 ) -> Response {
-    let strict = matches!(a.as_str(), "register" | "login" | "pair")
-        || (a == "device"
-            && data.len() <= 65536
-            && serde_json::from_slice::<Value>(&data).is_ok_and(|v| v["op"] == "pair"));
+    let strict = matches!(
+        a.as_str(),
+        "register" | "login" | "pair" | "google" | "google-start"
+    ) || (a == "device"
+        && data.len() <= 65536
+        && serde_json::from_slice::<Value>(&data).is_ok_and(|v| v["op"] == "pair"));
     let ip = header_str(&h, "x-forwarded-for")
         .rsplit(',')
         .next()
@@ -381,7 +398,7 @@ async fn home() -> impl IntoResponse {
         })
         .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
         .unwrap_or_default();
-    ([(header::CONTENT_SECURITY_POLICY,"default-src 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
+    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
 }
 
 #[tokio::main]
@@ -391,9 +408,10 @@ async fn main() -> Result<()> {
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
  CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
+    db()?.execute_batch(google::SCHEMA)?;
     tokio::spawn(async {
         loop {
-            let _=db().and_then(|c|Ok(c.execute_batch("DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();")?));
+            let _=db().and_then(|c|Ok(c.execute_batch("DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();")?));
             tokio::time::sleep(std::time::Duration::from_secs(600)).await;
         }
     });

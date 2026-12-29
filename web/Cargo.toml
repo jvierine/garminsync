@@ -11,3 +11,8 @@ rand="0.8"
 sha2="0.10"
 argon2="0.5"
 tower-http={version="0.6",features=["fs","limit"]}
+jsonwebtoken = {version="10", default-features=false, features=["rust_crypto"]}
+reqwest = {version="0.12",default-features=false,features=["blocking","json","rustls-tls"]}
+
+[dev-dependencies]
+rsa="0.9"

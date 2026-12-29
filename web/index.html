@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tile Run · Explore on Garmin</title>
     <link rel="stylesheet" href="assets/leaflet.css" />
-    <link rel="stylesheet" href="assets/main.css" />
+    <link rel="stylesheet" href="assets/main.css?v=2" />
     <script defer src="assets/leaflet.js"></script>
-    <script defer src="assets/app.js"></script>
+    <script defer src="assets/app.js?v=2"></script>
   </head>
   <body>
     <header>
@@ -22,7 +22,11 @@
             <small id="who"></small>
             <h2>Your coverage</h2>
           </div>
-          <button id="refresh">Refresh</button>
+          <div class="row">
+            <button id="linkGoogle" hidden>Link Google</button
+            ><span id="linkedGoogle" hidden>Google linked</span
+            ><button id="refresh">Refresh</button>
+          </div>
         </div>
         <div class="row stats">
           <span><b id="big">0</b> Large tiles</span
@@ -168,9 +172,11 @@
       <details>
         <summary>Privacy and account settings</summary>
         <p>
-          Tile Run stores your username, password hash, visited tiles and watch
-          links. Tile locations can reveal where you live. The watch sends a
-          grid area and earned cells. Imports are processed in memory and the
+          Tile Run stores your username, visited tiles and watch links. Custom
+          accounts use a password hash. Google sign-in stores a hash of your
+          Google account ID. We do not save your Google password, email address
+          or profile. Tile locations can reveal where you live. The watch sends
+          a grid area and earned cells. Imports are processed in memory and the
           original activity files are discarded. OpenStreetMap serves browser
           map tiles and Overpass receives road area queries. Use a unique
           password and keep it safe. There is no email recovery.
@@ -189,29 +195,34 @@
       <form id="credentials">
         <button type="button" class="close" aria-label="Close">×</button>
         <h2 id="title">Sign in</h2>
-        <label
-          >Username<input
-            required
-            name="name"
-            pattern="[a-zA-Z0-9_\-]{3,32}"
-            autocomplete="username"
-        /></label>
-        <label
-          >Password<input
-            type="password"
-            required
-            name="password"
-            minlength="12"
-            maxlength="256"
-            autocomplete="current-password"
-        /></label>
-        <p>
-          Use 3–32 letters, digits, underscores or hyphens and at least 12
-          password characters.
-        </p>
+        <div id="googleButton"></div>
+        <p id="googleNote"></p>
         <p role="alert" id="problem"></p>
-        <button class="primary" id="submit">Sign in</button>
-        <button type="button" id="switch">Create account</button>
+        <div id="custom">
+          <div class="divider">or use a username</div>
+          <label
+            >Username<input
+              required
+              name="name"
+              pattern="[a-zA-Z0-9_\-]{3,32}"
+              autocomplete="username"
+          /></label>
+          <label
+            >Password<input
+              type="password"
+              required
+              name="password"
+              minlength="12"
+              maxlength="256"
+              autocomplete="current-password"
+          /></label>
+          <p>
+            Use 3–32 letters, digits, underscores or hyphens and at least 12
+            password characters.
+          </p>
+          <button class="primary" id="submit">Sign in</button>
+          <button type="button" id="switch">Create account</button>
+        </div>
       </form>
     </dialog>
     <output hidden id="notice" role="alert"></output>

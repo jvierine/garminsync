@@ -20,6 +20,12 @@ def call(s, action, data, expected=200):
 
 a, b = requests.Session(), requests.Session()
 try:
+    challenge = call(a, "google-start", {"link": False})
+    invalid = {"nonce": challenge["nonce"], "credential": "invalid", "link": False}
+    assert "expired" in call(b, "google", invalid, 401)["error"]
+    assert "verified" in call(a, "google", invalid, 401)["error"]
+    assert "expired" in call(a, "google", invalid, 401)["error"]
+    print("Google challenge isolation, invalid credential and replay rejection passed")
     for s in (a, b):
         auth = dict(name="test_" + secrets.token_hex(8), password=secrets.token_hex(20))
         call(s, "register", auth)

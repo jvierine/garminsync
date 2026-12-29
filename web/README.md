@@ -4,6 +4,12 @@
 
 Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
 
+## Sign-in
+
+Create a custom username and password or continue with Google. If you already have a username, sign in with it first and select **Link Google** on your dashboard. Signing in directly with a new Google identity creates a separate account. Each Google identity can belong to only one Tile Run account. Linked accounts keep their original password login.
+
+The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Authorize https://pikos.org as a JavaScript origin. The Google Identity Services popup returns a signed ID token. Each ten-minute browser challenge is consumed once and bound to the existing session when linking. The server verifies the signature, issuer, audience, expiry and nonce before storing a hash of Google's stable subject identifier. It does not persist ID tokens, email addresses or Google profile information. Account deletion removes the association.
+
 ## Data flow
 
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days, pairing codes after 10 minutes and linked watch tokens after a year. The watch stores a revocable device token. Sync pending runs before unlinking.
