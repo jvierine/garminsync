@@ -152,6 +152,25 @@ for k, v in dict(
     driver = driver.replace(k, str(v))
 
 
+if ski:
+    # Exercise time boundaries in the simulator without adding test data
+    # to the activity or the displayed peak.
+    driver = driver.replace(
+        "        screen.code=null;",
+        """
+        var ok=screen.recentPeak(0,12.0)==12.0;
+        ok=ok && screen.recentPeak(60000,7.0)==12.0;
+        ok=ok && screen.recentPeak(299999,null)==12.0;
+        ok=ok && screen.recentPeak(300000,3.0)==7.0;
+        ok=ok && screen.recentPeak(350000,7.0)==7.0;
+        ok=ok && screen.recentPeak(360000,1.0)==7.0;
+        ok=ok && screen.recentPeak(660000,null)==null;
+        if (!ok) {System.println("Rolling peak FAILED");System.exit();return;}
+        System.println("Rolling peak passed");
+        screen.code=null;""",
+    )
+
+
 def inject(src):
     p = src / "Cloud.mc"
     s = (

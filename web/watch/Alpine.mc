@@ -35,13 +35,31 @@ class Alpine extends CloudMap {
             RunMap.finish();
         }
     }
+    // Decreasing queue of candidate peaks. A newer equal or faster fix
+    // outlasts the slower ones. Elapsed time includes time spent paused.
+    var peaks=[],firstPeak=0;
+    function recentPeak(now,sample) {
+        var n=peaks.size();
+        if (n>0 && now<peaks[n-1][0]) {peaks=[];firstPeak=0;n=0;}
+        while (firstPeak<n && now-peaks[firstPeak][0]>=300000) {firstPeak++;}
+        if (sample!=null && sample>=0) {
+            while (n>firstPeak && peaks[n-1][1]<=sample) {n--;}
+        }
+        if (n==firstPeak) {peaks=[];firstPeak=0;}
+        else if (firstPeak>=32 || n<peaks.size()) {
+            peaks=peaks.slice(firstPeak,n);
+            firstPeak=0;
+        }
+        if (sample!=null && sample>=0) {peaks.add([now,sample]);}
+        return peaks.size()==0 ? null : peaks[firstPeak][1];
+    }
     function updatePosition(ll,now) {
         CloudMap.updatePosition(ll,now);
         var a=Activity.getActivityInfo();
         alt=a.altitude;
         if (session==null || !session.isRecording()) { return; }
         totals(a);
-        speed=a.currentSpeed;
+        speed=sport.equals("ski") ? recentPeak(now,a.currentSpeed) : a.currentSpeed;
         if (alt==null) { readings=[]; rate=null; return; }
         readings.add([now,alt]);
         while (readings.size()>1 && (now-readings[0][0]>30000 || now<readings[0][0])) {
@@ -192,7 +210,12 @@ class Alpine extends CloudMap {
             if (good && !outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,good ? "Outside map" : "Waiting for GPS",G.COLOR_WHITE); }
             dc.clearClip();
             label(dc,302,G.FONT_XTINY,layer,0xffc338);
-            if (active) {label(dc,344,G.FONT_XTINY,(good && speed!=null ? (speed*3.6).format("%.1f") : "--")+" km/h",G.COLOR_WHITE);return;}
+            if (active) {
+                var ski=sport.equals("ski");
+                var value=good && speed!=null ? (speed*3.6).format("%.1f") : "--";
+                label(dc,ski ? 337 : 344,G.FONT_XTINY,(ski ? "5 min max " : "")+value+" km/h",G.COLOR_WHITE);
+                return;
+            }
         }
         if (!saved && warning()!=null && session==null) {label(dc,344,G.FONT_XTINY,warning(),0xffbc43);return;}
         if (stats && !stopped) { label(dc,305,G.FONT_XTINY,warning()!=null ? warning() : offline ? "Offline" : roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }

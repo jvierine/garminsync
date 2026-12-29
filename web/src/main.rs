@@ -428,7 +428,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
         .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
         .unwrap_or_default();
     let (slug,title,tag,description)=match uri.path().trim_matches('/') {
-        "skimo"=>("skimo","Skimo","Ski touring","See live speed, vertical gain and slope bands. Check reported hazards and Norwegian avalanche runout zones. Pause to see your peak speed."),
+        "skimo"=>("skimo","Skimo","Ski touring","See your fastest speed in the last five minutes, vertical rate and slope bands. Check hazards and Norwegian avalanche runout zones. Pause for your overall peak speed."),
         "mountainrun"=>("mountainrun","Mountain Run","Trail running","Take your route onto the trail. See the next turn, your total ascent and how fast you’re climbing."),
         "garmin"=>("garmin","Garmin accessories","",""),
         _=>("tilerun","Tile Run","GPS running","Find the nearest unvisited tile. Follow the yellow square and watch your coverage grow with each run."),
