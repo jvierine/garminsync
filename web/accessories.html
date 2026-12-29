@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@title · Pikos</title>
+    <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=10" />
+    <script defer src="/tilerun/assets/accessories.js"></script>
+  </head>
+  <body>
+    <main>
+      <h2>Watch faces &amp; data fields</h2>
+      <label for="model">Garmin model</label>
+      <select id="model">
+        <optgroup label="Forerunner · buttons">
+          <option value="fr165">Forerunner 165</option>
+          <option value="fr165m">Forerunner 165 Music</option>
+          <option value="fr265">Forerunner 265</option>
+          <option value="fr265s">Forerunner 265S</option>
+          <option value="fr57042mm">Forerunner 570 · 42 mm</option>
+          <option value="fr57047mm">Forerunner 570 · 47 mm</option>
+          <option value="fr965">Forerunner 965</option>
+          <option value="fr970">Forerunner 970</option>
+        </optgroup>
+        <optgroup label="Experimental · touch">
+          <option value="venu3">Venu 3</option>
+          <option value="venu3s">Venu 3S</option>
+          <option value="vivoactive5">vívoactive 5</option>
+          <option value="vivoactive6">vívoactive 6</option>
+        </optgroup>
+      </select>
+      <section id="extras">
+        <div class="columns">
+          <article>
+            <small>WATCH FACE</small>
+            <h3>Pikos Time</h3>
+            <p>Local date, time and battery. Choose your format.</p>
+            <label
+              >Time format<select id="clockFormat">
+                <option value="PIKOTIME">24 hour</option>
+                <option value="PIKO12">12 hour · AM / PM</option>
+              </select></label
+            >
+            <a class="button primary" id="face">Download PIKOTIME.PRG</a>
+          </article>
+          <article>
+            <small>DATA FIELD</small>
+            <h3>Vertical Rate</h3>
+            <p>
+              Signed climb or descent in metres per hour. Add to a native
+              activity screen.
+            </p>
+            <label
+              >Averaging window<select id="windowSize">
+                <option value="VERTICAL">30 seconds</option>
+                <option value="VERT10">10 seconds</option>
+              </select></label
+            >
+            <a class="button primary" id="field">Download VERTICAL.PRG</a>
+          </article>
+        </div>
+        <p>
+          Install via USB into GARMIN/APPS. These standalone downloads work
+          without an account. Install one preset per app. Replacing a preset
+          requires a new download.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+<article>
+  <small>HISTORY</small>
+  <h3>Import coverage</h3>
+  <p>
+    Use a Squadrats KML export or GPS activities from Garmin or Strava. Imports
+    merge with your map. Repeat visits count once.
+  </p>
+  <label class="button"
+    >Choose KML, GPX or FIT<input
+      hidden
+      id="files"
+      type="file"
+      accept=".kml,.gpx,.fit,.gz"
+      multiple
+  /></label>
+  <label class="button"
+    >Import an activity folder<input
+      id="folder"
+      hidden
+      type="file"
+      webkitdirectory
+      multiple
+  /></label>
+  <button hidden id="strava">Connect with Strava</button>
+  <p id="cloudInfo">
+    Choose GARMIN/ACTIVITY or the extracted Strava activities folder. Only FIT
+    and GPX files, including gzip versions, are sent for import. Cloud history
+    requires separate provider access.
+  </p>
+  <p id="report" role="status"></p>
+</article>

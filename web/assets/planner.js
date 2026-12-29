@@ -2,36 +2,15 @@
 const slug = location.pathname.split("/")[1];
 const sport =
   slug === "skimo" ? "ski" : slug === "mountainrun" ? "mountain" : "run";
-const alpine = sport !== "run",
-  catalog = slug === "garmin";
+const alpine = sport !== "run";
 const [product, binary] = {
   ski: ["Skimo", "SKIMO"],
   mountain: ["Mountain Run", "MTNRUN"],
   run: ["Tile Run Sync", "TRSYNC"],
 }[sport];
-document.title = (catalog ? "Garmin apps" : product) + " · Pikos";
-for (const a of $("apps").children)
-  if (a.pathname.split("/")[1] === slug && !a.hash) a.className = "selected";
-$("folder").onchange = $("files").onchange;
-$("catalog").hidden = $("extras").hidden = !catalog;
-$("home").hidden = catalog;
-$("downloadPrg").hidden = catalog;
-$("controls").hidden = catalog;
-document.querySelector("#download ol").hidden = catalog;
-if (catalog)
-  document.querySelector("#download h2").textContent =
-    "Watch faces & data fields";
+if ($("folder")) $("folder").onchange = $("files").onchange;
 function downloads() {
   const url = "/tilerun/downloads/" + $("model").value + "/";
-  for (const [dest, setting] of [
-    ["face", "clockFormat"],
-    ["field", "windowSize"],
-  ]) {
-    const name = $(setting).value + ".PRG";
-    $(dest).href = url + name;
-    $(dest).download = name;
-    $(dest).textContent = "Download " + name + " ↓";
-  }
   $("downloadPrg").href = url + binary + ".PRG";
   $("downloadPrg").download = binary + ".PRG";
   $("downloadPrg").textContent = "Download " + binary + ".PRG ↓";
@@ -40,20 +19,10 @@ function downloads() {
       ? "START records, pauses or resumes. BACK changes pages during recording and saves when paused. UP and DOWN zoom the map."
       : "Tap top to record, pause or resume. Tap below to change pages while recording. Swipe vertically to zoom. Hold while paused to save.";
 }
-for (const name of ["model", "clockFormat", "windowSize"])
-  $(name).addEventListener("change", downloads);
+for (const name of ["model"]) $(name).addEventListener("change", downloads);
 downloads();
 if (alpine) {
-  const ski = sport === "ski";
   document.body.classList.add("alpine");
-  document.querySelector("#home small").textContent =
-    "CONNECT IQ / EXPERIMENTAL";
-  document.querySelector("#home h1").textContent = product;
-  document.querySelector("#home p").textContent =
-    (ski ? "Track ski tours" : "Track trail runs") +
-    " with vertical metres, climb and descent rates, GPX routes and terrain shading. Plan here, then sync with your Garmin.";
-  document.querySelector(".preview").innerHTML =
-    '<svg viewBox="0 0 420 350" aria-hidden="true"><path fill="#89baae" d="M0 280L95 165 141 192 254 48 420 279V350H0Z"/><path fill="#245656" d="M45 350L176 218 195 235 254 48 313 206 347 170 420 257V350Z"/><path fill="white" d="M199 118L254 48 311 128 266 100 250 122 239 96Z"/><path stroke="#d2ff6c" stroke-linecap="round" fill="none" stroke-width="5" d="M90 350L190 278 160 263 228 235 207 223 245 188 230 172 254 141"/><circle cx="254" cy="141" r="8" fill="#d2ff6c"/></svg>';
   document.querySelector("#dashboard h2").textContent = product + " planner";
   document.querySelector(".stats").hidden = true;
   $("scale").hidden = $("fit").hidden = $("legend").hidden = true;
@@ -326,7 +295,7 @@ window.planInit = async () => {
     return;
   }
   initial = true;
-  await providerSetup();
+  if (!alpine) await providerSetup();
   if (alpine) {
     grid.remove();
     map.setView([64, 14], 5);
@@ -377,16 +346,17 @@ window.planInit = async () => {
 const callback = new URLSearchParams(location.search);
 if (callback.has("state") && (callback.has("code") || callback.has("error")))
   history.replaceState(null, "", location.pathname);
-$("strava").onclick = async () => {
-  if (
-    confirm(
-      "Import up to 10 recent runs with GPS data from your last 100 activities? Only visited tiles are retained.",
-    )
-  ) {
-    const r = await api("strava-start");
-    location.assign(r.url);
-  }
-};
+if ($("strava"))
+  $("strava").onclick = async () => {
+    if (
+      confirm(
+        "Import up to 10 recent runs with GPS data from your last 100 activities? Only visited tiles are retained.",
+      )
+    ) {
+      const r = await api("strava-start");
+      location.assign(r.url);
+    }
+  };
 async function providerSetup() {
   if (!user.strava) return;
   $("strava").hidden = false;

@@ -3,42 +3,39 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tile Run · Explore on Garmin</title>
+    <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=6" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=10" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/app.js?v=6"></script>
-    <script defer src="/tilerun/assets/planner.js?v=6"></script>
+    <script defer src="/tilerun/assets/app.js?v=10"></script>
+    <script defer src="/tilerun/assets/planner.js?v=10"></script>
+    <script defer src="/tilerun/assets/demo.js?v=10"></script>
   </head>
-  <body>
+  <body class="@slug">
     <header>
-      <a class="brand" href="/garmin"><i></i>Pikos</a
+      <a class="brand" href="/@slug"><i></i>@title</a
       ><span class="pill">BETA</span><span class="space"></span
-      ><!--donate--><button id="account">Sign in</button>
+      ><button id="see" hidden>Demo</button
+      ><button id="account">Sign in</button>
     </header>
     <main>
-      <nav class="row" id="apps">
-        <a href="/garmin">All apps</a><a href="/tilerun/">Tile Run</a
-        ><a href="/skimo">Skimo</a><a href="/mountainrun">Mountain Run</a
-        ><a href="/garmin#extras">Faces &amp; fields</a>
-      </nav>
-      <section id="catalog" hidden>
-        <small>PIKOS / GARMIN CONNECT IQ</small>
-        <h1>Pick your activity.</h1>
-        <div class="products">
-          <a href="/tilerun/"
-            ><small>01 / RUN</small>
-            <h3>Tile Run</h3>
-            Explore missing tiles. Sync your coverage.</a
-          ><a href="/skimo"
-            ><small>02 / SKI</small>
-            <h3>Skimo</h3>
-            Plan a tour. Track ascent, descent and vertical rate.</a
-          ><a href="/mountainrun"
-            ><small>03 / TRAIL</small>
-            <h3>Mountain Run</h3>
-            Run with a GPX route, elevation and slope map.</a
-          >
+      <section class="hero" id="home">
+        <div>
+          <small>@tag &nbsp; / &nbsp; GARMIN CONNECT IQ</small>
+          <h1>@title</h1>
+          <p>@description</p>
+          <div class="row">
+            <a class="button primary" href="#download">Install on Garmin ↓</a
+            ><button id="join">Sign in with Google</button>
+          </div>
+        </div>
+        <div class="preview">
+          <canvas
+            width="800"
+            height="880"
+            aria-label="@title simulated activity on a watch"
+          ></canvas
+          ><button id="play">Pause demo</button>
         </div>
       </section>
       <section id="dashboard" hidden>
@@ -53,6 +50,30 @@
             ><button id="refresh">Refresh</button>
           </div>
         </div>
+        <div class="row setup">
+          <a href="#download">Install app</a
+          ><button id="linkWatch">Link watch</button><span id="storage"></span>
+        </div>
+        <article id="linkPanel" hidden>
+          <h3>Link a Garmin</h3>
+          <p>
+            Open @title with Garmin Connect running on your phone. Enter the
+            watch code within 10 minutes. Your watch stays linked until you
+            unlink it or delete your account.
+          </p>
+          <form id="pair">
+            <input
+              name="code"
+              required
+              autocomplete="off"
+              maxlength="8"
+              pattern="[a-fA-F0-9]{8}"
+              placeholder="Watch code"
+              aria-label="Watch code"
+            /><button>Link</button>
+          </form>
+          <div id="devices"></div>
+        </article>
         <div class="row stats">
           <span><b id="big">0</b> Large tiles</span
           ><span><b id="mini">0</b> Minis</span>
@@ -132,80 +153,7 @@
           </p>
         </section>
         <p id="legend"></p>
-        <div class="columns">
-          <article>
-            <small>01 / HISTORY</small>
-            <h3>Import coverage</h3>
-            <p>
-              Use a Squadrats KML export or GPS activities from Garmin or
-              Strava. Imports merge with your map. Repeat visits count once.
-            </p>
-            <label class="button"
-              >Choose KML, GPX or FIT<input
-                hidden
-                id="files"
-                type="file"
-                accept=".kml,.gpx,.fit,.gz"
-                multiple
-            /></label>
-            <label class="button"
-              >Import an activity folder<input
-                id="folder"
-                hidden
-                type="file"
-                webkitdirectory
-                multiple
-            /></label>
-            <button hidden id="strava">Connect with Strava</button>
-            <p id="cloudInfo">
-              Choose GARMIN/ACTIVITY or the extracted Strava activities folder.
-              Only FIT and GPX files, including gzip versions, are sent for
-              import. Cloud history requires separate provider access.
-            </p>
-            <p id="report" role="status"></p>
-          </article>
-          <article>
-            <small>02 / WATCH</small>
-            <h3>Link a Garmin</h3>
-            <p>
-              Open the selected app with Garmin Connect running on your phone.
-              Enter the watch code within 10 minutes. Your watch stays linked
-              until you unlink it or delete your account.
-            </p>
-            <form id="pair">
-              <input
-                name="code"
-                required
-                autocomplete="off"
-                maxlength="8"
-                pattern="[a-fA-F0-9]{8}"
-                placeholder="Watch code"
-                aria-label="Watch code"
-              /><button>Link</button>
-            </form>
-            <div id="devices"></div>
-          </article>
-        </div>
-      </section>
-      <section class="hero" id="home">
-        <div>
-          <small>GPS RUNNING &nbsp; / &nbsp; GARMIN CONNECT IQ</small>
-          <h1>Run somewhere<br /><em>new.</em></h1>
-          <p>
-            Find unvisited streets on your watch. Collect tiles as you run and
-            explore your own map when you get home.
-          </p>
-          <div class="row">
-            <a class="button primary" href="#download">Get the watch app ↓</a
-            ><button id="join">Create account</button>
-          </div>
-        </div>
-        <div class="preview">
-          <img
-            alt="Tile Run watch map showing the nearest unvisited mini in yellow"
-            src="/tilerun/assets/watch.png"
-          /><span>MINI VIEW</span>
-        </div>
+        <!--history-->
       </section>
       <section id="download">
         <small>FREE DOWNLOAD &nbsp; / &nbsp; USB INSTALL</small>
@@ -258,78 +206,26 @@
           </ol>
         </div>
       </section>
-      <section id="extras" hidden>
-        <div class="columns">
-          <article>
-            <small>WATCH FACE</small>
-            <h3>Pikos Time</h3>
-            <p>Local date, time and battery. Choose your format.</p>
-            <label
-              >Time format<select id="clockFormat">
-                <option value="PIKOTIME">24 hour</option>
-                <option value="PIKO12">12 hour · AM / PM</option>
-              </select></label
-            >
-            <a class="button primary" id="face">Download PIKOTIME.PRG</a>
-          </article>
-          <article>
-            <small>DATA FIELD</small>
-            <h3>Vertical Rate</h3>
-            <p>
-              Signed climb or descent in metres per hour. Add to a native
-              activity screen.
-            </p>
-            <label
-              >Averaging window<select id="windowSize">
-                <option value="VERTICAL">30 seconds</option>
-                <option value="VERT10">10 seconds</option>
-              </select></label
-            >
-            <a class="button primary" id="field">Download VERTICAL.PRG</a>
-          </article>
-        </div>
-        <p>
-          Install via USB into GARMIN/APPS. These standalone downloads work
-          without an account. Install one preset per app. Replacing a preset
-          requires a new download.
-        </p>
-      </section>
-      <details>
-        <summary>How coverage and maps work</summary>
-        <p>
-          Each large tile contains 8 × 8 minis. The watch checks each size
-          independently and asks you to run 5 m inside the boundary. FIT and GPX
-          imports count recorded GPS points. Squadrats KML imports use exported
-          coverage. The watch marks offline estimates with RUN · EST. Tap START
-          offline once to prepare a blank map, then START to record. Tile Run is
-          independent of Squadrats, Garmin and Strava.
-        </p>
-        <p>
-          Save one 96 × 96 mini region per activity, or leave Auto GPS enabled
-          to follow your position with a connected phone. Open the watch app to
-          sync. Allow time for roads and terrain to load before disconnecting.
-          Without history, Tile Run starts with an empty grid. Provisional
-          counts may include old tiles until sync. Repeated tiles count once in
-          your account.
-        </p>
-      </details>
+      <!--coverage-->
       <details>
         <summary>Privacy and account settings</summary>
         <p>
           Pikos stores your selected areas, simplified GPX trips and community
           contributions. Danger reports share their type, location and time with
-          other users. Tile Run stores your username, visited tiles and watch
-          links. Custom accounts use a password hash. Google sign-in stores a
-          hash of your Google account ID. We do not save your Google password,
-          email address or profile. Tile locations can reveal where you live.
-          The watch sends a grid area and earned cells. Imports are processed in
-          memory and the original activity files are discarded. OpenStreetMap
-          serves browser map tiles and Overpass receives road area queries. Use
-          a unique password and keep it safe. There is no email recovery.
+          other users. We store your watch model, last reported map storage and
+          free RAM, username, visited tiles and watch links. Custom accounts use
+          a password hash. Google sign-in stores a hash of your Google account
+          ID. We do not save your Google password, email address or profile.
+          Tile locations can reveal where you live. The watch sends a grid area
+          and earned cells. Imports are processed in memory and the original
+          activity files are discarded. OpenStreetMap serves browser map tiles
+          and Overpass receives road area queries. Use a unique password and
+          keep it safe. There is no email recovery.
         </p>
-        <button id="remove" hidden>Delete account and coverage</button>
+        <button id="remove" hidden>Delete account across all sports</button>
       </details>
       <footer>
+        <!--donate-->
         Pikos · <a href="https://github.com/jvierine/garminsync">Source</a> ·
         Map data ©
         <a href="https://www.openstreetmap.org/copyright"

@@ -6,13 +6,13 @@ Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create
 
 ## Catalog and map planner
 
-[All apps](https://pikos.org/garmin) has downloads for 12 variants of Forerunner, Venu and vívoactive watches. Select the exact model. Pikos Time has 12 and 24 hour builds. Vertical Rate has 10 and 30 second smoothing presets. Install only one preset per component. All builds are USB sideloads.
+[Watch faces and data fields](https://pikos.org/garmin) has downloads for 12 variants of Forerunner, Venu and vívoactive watches. Select the exact model. Pikos Time has 12 and 24 hour builds. Vertical Rate has 10 and 30 second smoothing presets. Install only one preset per component. All builds are USB sideloads.
 
 * [Tile Run](https://pikos.org/tilerun/) shows missing large tiles and minis.
 * [Skimo](https://pikos.org/skimo) records alpine skiing with the backcountry subtype.
 * [Mountain Run](https://pikos.org/mountainrun) records trail running.
 
-Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
+Each sport has a standalone landing page with an animated sample and Google or local sign-in. Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
 
 Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and downhill ground speed in km/s and km/h. BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use tap below and vertical swipes. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
 
@@ -60,3 +60,9 @@ Run deploy/publish.sh from web to publish to pikos. It verifies the host, instal
 ## Optional donations
 
 Create a hosted [Stripe payment link](https://docs.stripe.com/payment-links/create) for voluntary contributions. Set TILERUN_DONATE_URL in ~/tilerun/settings on the server to the public checkout URL and restart the tilerun user service. GitHub Sponsors, Ko-fi and PayPal donation links are also supported. An unset or unsupported URL hides the button. Payment details stay with the provider.
+
+## Watch storage
+
+Open the updated watch app with Garmin Connect connected, then refresh the sport page. Manage watches shows the latest report for each linked installation. Legacy links have no sport or storage details until updated.
+
+The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.

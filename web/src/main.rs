@@ -135,6 +135,34 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         Some(None) => return Ok(Json(json!({"status":"pending"})).into_response()),
         None => return Ok(Json(json!({"status":"expired"})).into_response()),
     };
+    if let Some(r) = v.get("report") {
+        let model = r["model"].as_str().unwrap_or_default();
+        let sport = r["sport"].as_str().unwrap_or_default();
+        let state = r["state"].as_str().unwrap_or_default();
+        let number = |k: &str| r[k].as_i64().unwrap_or(-1);
+        let (capacity, used, left, ram) = (
+            number("capacity"),
+            number("used"),
+            number("left"),
+            number("ram"),
+        );
+        if !matches!(sport, "run" | "ski" | "mountain")
+            || !matches!(state, "pending" | "full" | "partial" | "cached")
+            || model.is_empty()
+            || model.len() > 32
+            || !model.bytes().all(|b| b.is_ascii_alphanumeric())
+            || !(1..=1 << 30).contains(&capacity)
+            || !(0..=capacity).contains(&used)
+            || !(0..=capacity - used).contains(&left)
+            || !(0..=1 << 30).contains(&ram)
+        {
+            return Ok(fail(400, "Invalid watch report"));
+        }
+        c.execute("INSERT OR REPLACE INTO watch_status(token,sport,model,state,capacity,used,remaining,ram,seen) VALUES(?,?,?,?,?,?,?,?,unixepoch())",params![t,sport,model,state,capacity,used,left,ram])?;
+        if op == "report" {
+            return Ok(Json(json!({"status":"reported"})).into_response());
+        }
+    }
     if op == "check" {
         return Ok(Json(json!({"status":"linked"})).into_response());
     }
@@ -304,8 +332,13 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             let name: String =
                 c.query_row("SELECT name FROM users WHERE id=?", [u], |r| r.get(0))?;
             let devices = c
-                .prepare("SELECT id,synced FROM devices WHERE uid=? AND expires IS NULL")?
-                .query_map([u], |r| Ok([r.get::<_, i64>(0)?, r.get(1)?]))?
+                .prepare("SELECT id,synced,sport,model,state,capacity,used,remaining,ram,seen FROM devices LEFT JOIN watch_status USING(token) WHERE uid=? AND expires IS NULL")?
+                .query_map([u], |r| {
+                    let report=if let Some(sport)=r.get::<_,Option<String>>(2)? {
+                        Some(json!({"sport":sport,"model":r.get::<_,String>(3)?,"state":r.get::<_,String>(4)?,"capacity":r.get::<_,i64>(5)?,"used":r.get::<_,i64>(6)?,"left":r.get::<_,i64>(7)?,"ram":r.get::<_,i64>(8)?,"seen":r.get::<_,i64>(9)?}))
+                    } else {None};
+                    Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,report))
+                })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let cells = c
                 .prepare("SELECT big,x,y FROM cells WHERE uid=?")?
@@ -377,7 +410,7 @@ async fn api(
         .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     r
 }
-async fn home() -> impl IntoResponse {
+async fn home(uri: axum::http::Uri) -> impl IntoResponse {
     let link = std::env::var("TILERUN_DONATE_URL")
         .ok()
         .filter(|s| {
@@ -394,7 +427,40 @@ async fn home() -> impl IntoResponse {
         })
         .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
         .unwrap_or_default();
-    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
+    let (slug,title,tag,description)=match uri.path().trim_matches('/') {
+        "skimo"=>("skimo","Skimo","Ski touring","Follow a GPX route, check slope shading and track vertical metres on the climb and speed on the descent."),
+        "mountainrun"=>("mountainrun","Mountain Run","Trail running","Take your route onto the trail. See the next turn, your total ascent and how fast you’re climbing."),
+        "garmin"=>("garmin","Garmin accessories","",""),
+        _=>("tilerun","Tile Run","GPS running","Find the nearest unvisited tile. Follow the yellow square and watch your coverage grow with each run."),
+    };
+    let page = if slug == "garmin" {
+        include_str!("../accessories.html")
+    } else {
+        include_str!("../index.html")
+    };
+    let html = page
+        .replace("@slug", slug)
+        .replace("@title", title)
+        .replace("@tag", tag)
+        .replace("@description", description)
+        .replace(
+            "<!--history-->",
+            if slug == "tilerun" {
+                include_str!("../history.html")
+            } else {
+                ""
+            },
+        )
+        .replace(
+            "<!--coverage-->",
+            if slug == "tilerun" {
+                include_str!("../coverage.html")
+            } else {
+                ""
+            },
+        )
+        .replace("<!--donate-->", &link);
+    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(html))
 }
 
 #[tokio::main]
@@ -433,6 +499,7 @@ fn initialize(c: &Connection) -> Result<()> {
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
  CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS watch_status(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE,sport TEXT,model TEXT,state TEXT,capacity INTEGER,used INTEGER,remaining INTEGER,ram INTEGER,seen INTEGER);
  CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
 
     c.execute_batch(google::SCHEMA)?;

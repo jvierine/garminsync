@@ -105,7 +105,15 @@ function auth(create) {
     googleButton(false);
   }
 }
-$("join").onclick = () => auth(true);
+$("join").onclick = () => auth(false);
+$("see").onclick = () => {
+  $("home").hidden = !$("home").hidden;
+  $("see").textContent = $("home").hidden ? "Demo" : "Hide demo";
+};
+$("linkWatch").onclick = () => {
+  $("linkPanel").hidden = !$("linkPanel").hidden;
+  if (!$("linkPanel").hidden) $("pair").elements.code.focus();
+};
 $("account").onclick = async () => {
   if (!user) return auth(false);
   await api("logout");
@@ -154,58 +162,59 @@ $("pair").onsubmit = async (e) => {
   notify("Linked. Keep the watch app open.");
   await refresh();
 };
-$("files").onchange = async (e) => {
-  const list = [...e.target.files].filter(
-    (f) => e.target.id !== "folder" || /[.](fit|gpx)([.]gz)?$/i.test(f.name),
-  );
-  e.target.value = "";
-  if (!list.length) {
-    $("report").textContent = "No supported activities found.";
-    return;
-  }
-  let added = 0,
-    failed = [];
-  for (const [i, file] of list.entries()) {
-    $("report").textContent = "Importing " + (i + 1) + " of " + list.length;
-    try {
-      let source = file;
-      if (/\.gz$/i.test(file.name)) {
-        if (!window.DecompressionStream)
-          throw Error("Unzip this file before importing.");
-        const reader = file
-          .stream()
-          .pipeThrough(new DecompressionStream("gzip"))
-          .getReader();
-        const parts = [];
-        let bytes = 0;
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          bytes += value.length;
-          if (bytes > 16777216) {
-            await reader.cancel();
-            throw Error("Over 16 MiB");
-          }
-          parts.push(value);
-        }
-        source = new File(parts, file.name.slice(0, -3));
-      }
-      const kind = source.name.split(".").pop().toLowerCase();
-      if (!["kml", "fit", "gpx"].includes(kind))
-        throw Error("Unsupported format");
-      if (file.size > 16777216) throw Error("Over 16 MiB");
-      if (i > 0 && i % 120 === 0) {
-        $("report").textContent = "Waiting for the next import batch…";
-        await new Promise((resolve) => setTimeout(resolve, 60000));
-      }
-      added += (await api(kind, source)).added;
-    } catch (err) {
-      failed.push(file.name + " — " + err.message);
+if ($("files"))
+  $("files").onchange = async (e) => {
+    const list = [...e.target.files].filter(
+      (f) => e.target.id !== "folder" || /[.](fit|gpx)([.]gz)?$/i.test(f.name),
+    );
+    e.target.value = "";
+    if (!list.length) {
+      $("report").textContent = "No supported activities found.";
+      return;
     }
-  }
-  $("report").textContent = added + " new grid cells. " + failed.join(" ");
-  await refresh(true);
-};
+    let added = 0,
+      failed = [];
+    for (const [i, file] of list.entries()) {
+      $("report").textContent = "Importing " + (i + 1) + " of " + list.length;
+      try {
+        let source = file;
+        if (/\.gz$/i.test(file.name)) {
+          if (!window.DecompressionStream)
+            throw Error("Unzip this file before importing.");
+          const reader = file
+            .stream()
+            .pipeThrough(new DecompressionStream("gzip"))
+            .getReader();
+          const parts = [];
+          let bytes = 0;
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            bytes += value.length;
+            if (bytes > 16777216) {
+              await reader.cancel();
+              throw Error("Over 16 MiB");
+            }
+            parts.push(value);
+          }
+          source = new File(parts, file.name.slice(0, -3));
+        }
+        const kind = source.name.split(".").pop().toLowerCase();
+        if (!["kml", "fit", "gpx"].includes(kind))
+          throw Error("Unsupported format");
+        if (file.size > 16777216) throw Error("Over 16 MiB");
+        if (i > 0 && i % 120 === 0) {
+          $("report").textContent = "Waiting for the next import batch…";
+          await new Promise((resolve) => setTimeout(resolve, 60000));
+        }
+        added += (await api(kind, source)).added;
+      } catch (err) {
+        failed.push(file.name + " — " + err.message);
+      }
+    }
+    $("report").textContent = added + " new grid cells. " + failed.join(" ");
+    await refresh(true);
+  };
 function fit() {
   if (!user.cells.length) {
     map.setView([25, 5], 2);
@@ -284,7 +293,8 @@ async function refresh(recenter = false) {
     return;
   }
   $("dashboard").hidden = $("remove").hidden = false;
-  $("home").hidden = true;
+  $("see").hidden = false;
+  $("join").hidden = $("home").hidden = true;
   $("account").textContent = "Sign out";
   $("who").textContent = user.name;
   $("linkGoogle").hidden = user.google;
@@ -293,28 +303,67 @@ async function refresh(recenter = false) {
   $("big").textContent = big.toLocaleString();
   $("mini").textContent = (user.cells.length - big).toLocaleString();
   $("devices").replaceChildren();
-  user.devices.forEach(([id, stamp], i) => {
-    const row = document.createElement("p"),
-      remove = document.createElement("button");
-    row.textContent =
-      "Watch " +
-      (i + 1) +
-      " · " +
-      (stamp ? new Date(stamp * 1000).toLocaleString() : "Awaiting sync");
-    remove.textContent = "Unlink";
-    remove.onclick = async () => {
-      if (confirm("Unlink watch? Unsynced tiles on this device may be lost.")) {
-        await api("revoke", { id });
-        await refresh();
+  const watches = user.devices.filter(([, , r]) => !r || r.sport === sport);
+  $("storage").textContent = watches.length
+    ? "Waiting for a storage report. Open the updated watch app and refresh."
+    : "";
+  $("linkWatch").textContent = watches.length ? "Manage watches" : "Link watch";
+  const mib = (n) => (n / 1048576).toFixed(2) + " MiB";
+  const states = {
+    pending: "Sync pending",
+    partial: "Partial map",
+    full: "Storage full",
+    cached: "Map cached",
+  };
+  watches
+    .sort((a, b) => (b[2]?.seen || 0) - (a[2]?.seen || 0))
+    .forEach(([id, stamp, r], i) => {
+      const row = document.createElement("p"),
+        remove = document.createElement("button");
+      row.textContent =
+        "Watch " +
+        (i + 1) +
+        " · " +
+        (stamp ? new Date(stamp * 1000).toLocaleString() : "Awaiting sync");
+      if (r) {
+        const summary =
+          r.model.toUpperCase() +
+          " · " +
+          states[r.state] +
+          " · " +
+          mib(r.left) +
+          " estimated free";
+        if (i === 0)
+          $("storage").textContent =
+            summary + " · " + new Date(r.seen * 1000).toLocaleString();
+        row.textContent =
+          summary +
+          " of " +
+          mib(r.capacity) +
+          " app budget. Map data " +
+          mib(r.used) +
+          ", free RAM " +
+          Math.round(r.ram / 1024) +
+          " KiB. Last report " +
+          new Date(r.seen * 1000).toLocaleString() +
+          ". Estimate includes a reserve for activities and metadata. Actual storage may differ.";
+        if (r.state === "partial")
+          row.textContent +=
+            " Some map detail may be missing. Check roads and terrain before leaving coverage.";
       }
-    };
-    row.append(remove);
-    $("devices").append(row);
-  });
-  if (location.pathname.startsWith("/garmin")) {
-    $("dashboard").hidden = true;
-    return;
-  }
+      remove.textContent = "Unlink";
+      remove.onclick = async () => {
+        if (
+          confirm("Unlink watch? Unsynced tiles on this device may be lost.")
+        ) {
+          await api("revoke", { id });
+          await refresh();
+        }
+      };
+      row.append(remove);
+      $("devices").append(row);
+    });
+
   if (!map) {
     init();
     fit();

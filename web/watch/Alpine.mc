@@ -109,7 +109,7 @@ class Alpine extends CloudMap {
             label(dc,202,G.FONT_XTINY,"C cornice  V crevasse",0xff72d1);
             label(dc,242,G.FONT_XTINY,"R rockfall  ? disputed",0xff72d1);
             label(dc,284,G.FONT_XTINY,"No safety rating",0xffbc43);
-            label(dc,326,G.FONT_XTINY,"BACK",G.COLOR_WHITE);
+            label(dc,326,G.FONT_XTINY,space(),G.COLOR_WHITE);
             return;
         }
         label(dc,42,G.FONT_XTINY,title,active || saved ? 0x53ffb2 : 0xffc338);
@@ -128,6 +128,7 @@ class Alpine extends CloudMap {
             dc.clearClip();
             label(dc,302,G.FONT_XTINY,layer,0xffc338);
         }
+        if (!saved && warning()!=null && session==null) {label(dc,344,G.FONT_XTINY,warning(),0xffbc43);return;}
         if (stats && !saved) { label(dc,305,G.FONT_XTINY,roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }
         var tip=saved ? "BACK exits" : (active ? "BACK page" : (session!=null ? "BACK saves" : (good ? (outside ? "Outside map" : "START") : "GPS")));
         if (saveFailed || startFailed) { tip="Retry"; }

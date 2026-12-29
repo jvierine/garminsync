@@ -40,6 +40,14 @@ try:
     call(a, "pair", {"code": grant["code"]})
     call(b, "pair", {"code": grant["code"]}, 400)
     assert watch("check")["status"] == "linked"
+    report = dict(sport="run", model="fr165", capacity=10485760, used=32000,
+                  left=10322688, ram=50000, state="partial")
+    assert watch("report", report=report)["status"] == "reported"
+    device_report = call(a, "me", {})["devices"][0][2]
+    assert device_report.pop("seen") > 0 and device_report == report
+    assert not call(b, "me", {})["devices"]
+    call(requests, "device", dict(op="report", token=grant["token"],
+         report=dict(report, left=10485760)), 400)
     for _ in range(2):
         assert watch("push", keys=["p65536/65536", "65537/65537"])["status"] == "saved"
     grid = watch("pull", x=65536, y=65536)

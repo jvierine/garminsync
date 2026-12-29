@@ -65,6 +65,7 @@ def roads(x, y):
         tiles = list(render(Path(tmp), x // 8, y // 8))
     pages = [[]]
     size = total = 0
+    partial = False
     # Deliver nearby roads first. Keep complete vector features and respect
     # the per-key storage limit by dropping detail groups on dense tiles.
     for i in sorted(
@@ -75,12 +76,14 @@ def roads(x, y):
         while end < len(tile):
             nxt = end + 2 + int.from_bytes(tile[end : end + 2], "big")
             if nxt > 4500:
+                partial = True
                 break
             end = nxt
         if not end:
             continue
         s = base64.b64encode(tile[:end]).decode()
         if total + len(s) > 420000:
+            partial = True
             break
         if size + len(s) > 11500:
             pages.append([])
@@ -91,7 +94,7 @@ def roads(x, y):
     dest.mkdir()
     for i in reversed(range(len(pages))):
         (dest / f"{i}.json").write_text(
-            json.dumps(dict(status="roads", rows=pages[i], more=i + 1 < len(pages)))
+            json.dumps(dict(status="roads", partial=partial, rows=pages[i], more=i + 1 < len(pages)))
         )
 
 

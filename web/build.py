@@ -1,6 +1,6 @@
 """Build clean sideloads, without reading the desktop runner's activity history."""
 
-import os, sys, shutil, tempfile, subprocess
+import json, os, sys, shutil, tempfile, subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
@@ -130,6 +130,9 @@ def build(job):
         src = out / "source"
         src.mkdir()
         cloud = (HERE / "watch/Cloud.mc").read_text()
+        profile = Path.home() / ".Garmin/ConnectIQ/Devices" / model / "simulator.json"
+        capacity = json.loads(profile.read_text())["appStorageCapacity"]
+        cloud = cloud.replace("PROFILE_LIMIT", str(capacity)).replace("PROFILE_NAME", model)
         base = (TILES / "source/TileRun.mc").read_text()
         if touch:
             (src / "Touch.mc").write_text(
