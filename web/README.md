@@ -12,7 +12,7 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 
 ## Data flow
 
-* The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days, pairing codes after 10 minutes and linked watch tokens after a year. The watch stores a revocable device token. Sync pending runs before unlinking.
+* The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
 * The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits newly credited cells on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
 * The grid stays fixed for the session. No credit is earned outside the region. Offline use needs a previously synced region and no pending upload. A run with new cells invalidates the old grid until it syncs again. The watch saves the activity to Garmin separately.
 * FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. There is no automatic cloud history pull.

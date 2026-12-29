@@ -123,7 +123,7 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     let t = hash(arg(v, "token"));
     let uid: Option<Option<i64>> = c
         .query_row(
-            "SELECT uid FROM devices WHERE token=? AND expires>unixepoch()",
+            "SELECT uid FROM devices WHERE token=? AND ((uid IS NOT NULL AND expires IS NULL) OR expires>unixepoch())",
             [&t],
             |r| r.get(0),
         )
@@ -294,7 +294,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         }
         "pair" => {
             let code = hash(&arg(&v, "code").trim().to_ascii_uppercase());
-            if c.execute("UPDATE devices SET uid=?,code=NULL,expires=unixepoch()+31536000 WHERE code=? AND uid IS NULL AND expires>unixepoch()",params![u,code])?!=1{return Ok(fail(400,"Invalid or expired code"))}
+            if c.execute("UPDATE devices SET uid=?,code=NULL,expires=NULL WHERE code=? AND uid IS NULL AND expires>unixepoch()",params![u,code])?!=1{return Ok(fail(400,"Invalid or expired code"))}
             json!({"ok":true})
         }
         "revoke" => {
@@ -308,7 +308,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             let name: String =
                 c.query_row("SELECT name FROM users WHERE id=?", [u], |r| r.get(0))?;
             let devices = c
-                .prepare("SELECT id,synced FROM devices WHERE uid=? AND expires>unixepoch()")?
+                .prepare("SELECT id,synced FROM devices WHERE uid=? AND expires IS NULL")?
                 .query_map([u], |r| Ok([r.get::<_, i64>(0)?, r.get(1)?]))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let cells = c
@@ -403,15 +403,10 @@ async fn home() -> impl IntoResponse {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    db()?.execute_batch("PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
- CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
- CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
- CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
-    db()?.execute_batch(google::SCHEMA)?;
+    initialize(&db()?)?;
     tokio::spawn(async {
         loop {
-            let _=db().and_then(|c|Ok(c.execute_batch("DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();")?));
+            let _ = db().and_then(|c| Ok(c.execute_batch(CLEANUP)?));
             tokio::time::sleep(std::time::Duration::from_secs(600)).await;
         }
     });
@@ -427,5 +422,38 @@ async fn main() -> Result<()> {
         .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
         .with_state(Limits::default());
     axum::serve(tokio::net::TcpListener::bind("127.0.0.1:18774").await?, app).await?;
+    Ok(())
+}
+
+const CLEANUP:&str="DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
+fn initialize(c: &Connection) -> Result<()> {
+    c.execute_batch("PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
+ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
+
+    c.execute_batch(google::SCHEMA)?;
+    // Upgrade active legacy links without reactivating expired credentials.
+    c.execute(
+        "UPDATE devices SET expires=NULL WHERE uid IS NOT NULL AND expires>unixepoch()",
+        [],
+    )?;
+    Ok(())
+}
+
+#[test]
+fn permanent_watch_links() -> Result<()> {
+    let c = Connection::open_in_memory()?;
+    initialize(&c)?;
+    c.execute_batch("INSERT INTO users(name) VALUES('runner');
+      INSERT INTO devices(uid,expires) VALUES(1,unixepoch()+60),(1,unixepoch()-1),(NULL,unixepoch()+600),(NULL,unixepoch()-1);")?;
+    initialize(&c)?;
+    c.execute_batch(CLEANUP)?;
+    let links = c
+        .prepare("SELECT uid IS NOT NULL,expires IS NULL FROM devices ORDER BY id")?
+        .query_map([], |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    assert_eq!(links, vec![(true, true), (false, false)]);
     Ok(())
 }
