@@ -73,6 +73,19 @@ def test():
         assert plan("run", x=8, y=8)["x"] == 8
         call(a, "trip-remove", id=t)
         assert "path" not in plan("ski")
+        call(a, "plan", sport="ski", side=32, terrain=0)
+        assert plan("ski")["status"] == "gps"
+        guide = plan("ski", **area)
+        assert guide["side"] == 32 and not guide["pinned"]
+        call(requests, "device", op="report", token=dev["token"],
+             report=dict(sport="ski", model="fr165", state="cached", capacity=10485760,
+                         left=9400000, used=900000, ram=80000),
+             cached=dict(id=guide["mapId"], roads="ready", terrain="off", contours="ready"))
+        assert call(a, "ski-status")["watches"][0]["area"]["matches"]
+        assert not call(b, "ski-status")["watches"]
+        call(a, "plan", sport="ski", side=64, terrain=0)
+        assert not call(a, "ski-status")["watches"][0]["area"]["matches"]
+        assert plan("ski", **area)["side"] == 64
         for terrain in (1, 2):
             call(a, "preview", terrain=terrain, **area)
         print("GPS, pinned maps, private GPX, mode isolation and route removal passed")

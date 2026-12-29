@@ -141,6 +141,9 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         Some(None) => return Ok(Json(json!({"status":"pending"})).into_response()),
         None => return Ok(Json(json!({"status":"expired"})).into_response()),
     };
+    if let Some(ack) = v.get("cached") {
+        planner::acknowledge(&c, &t, ack)?;
+    }
     if let Some(r) = v.get("report") {
         let model = r["model"].as_str().unwrap_or_default();
         let sport = r["sport"].as_str().unwrap_or_default();
@@ -226,6 +229,11 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         let page = v["page"].as_u64().unwrap_or(0);
         let path = format!("cache/{prefix}{x}-{y}/{page}.json");
         if let Ok(bytes) = std::fs::read(path) {
+            if planner::side(v) < 96 {
+                let mut data: Value = serde_json::from_slice(&bytes)?;
+                planner::crop(&mut data, op, planner::side(v));
+                return Ok(Json(data).into_response());
+            }
             return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
         }
         if page == 0 {

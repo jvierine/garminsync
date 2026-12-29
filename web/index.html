@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=26" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=28" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/contours.js?v=26"></script>
-    <script defer src="/tilerun/assets/app.js?v=26"></script>
-    <script defer src="/tilerun/assets/planner.js?v=27"></script>
-    <script defer src="/tilerun/assets/runner.js?v=26"></script>
-    <script defer src="/tilerun/assets/demo.js?v=26"></script>
+    <script defer src="/tilerun/assets/contours.js?v=28"></script>
+    <script defer src="/tilerun/assets/app.js?v=28"></script>
+    <script defer src="/tilerun/assets/planner.js?v=28"></script>
+    <script defer src="/tilerun/assets/skimo.js?v=28"></script>
+    <script defer src="/tilerun/assets/runner.js?v=28"></script>
+    <script defer src="/tilerun/assets/demo.js?v=28"></script>
   </head>
   <body class="@slug">
     <header>
@@ -94,6 +95,27 @@
           </form>
           <div id="devices"></div>
         </article>
+        <article hidden id="skiStatus" aria-label="Last watch report"></article>
+        <div hidden id="skiOptions">
+          <label
+            ><input type="checkbox" id="follow" checked /> Automatically update
+            the map using watch GPS</label
+          >
+          <p>
+            Open Skimo outdoors with Garmin Connect running. The watch follows
+            your location while connected and keeps the last map offline. Choose
+            a fixed area for a GPX trip or to download before leaving coverage.
+          </p>
+          <label
+            >Watch map size
+            <select id="side">
+              <option value="32">Small</option>
+              <option value="64">Medium</option>
+              <option value="96" selected>Large</option>
+            </select></label
+          >
+          <p id="fitWarning" hidden class="fitAlert" role="alert"></p>
+        </div>
         <div class="row stats">
           <span><b id="big">0</b> Large tiles</span
           ><span><b id="mini">0</b> Minis</span>
@@ -168,7 +190,8 @@
                 Danger spots
               </h3>
               <p>
-                Tap a yellow warning triangle to confirm or dispute it.
+                Mark a hazard anywhere, even outside your watch area. Tap a
+                yellow warning triangle to confirm or dispute it.
                 @reportDuration Both mountain apps share reports with signed-in
                 users. Check the report date. The watch shows up to 100 of the
                 newest spots per area.

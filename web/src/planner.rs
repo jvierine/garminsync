@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS trips(
 CREATE TABLE IF NOT EXISTS plans(
  uid INTEGER REFERENCES users ON DELETE CASCADE, sport TEXT, x INTEGER, y INTEGER,
  trip INTEGER REFERENCES trips ON DELETE SET NULL, terrain INTEGER, PRIMARY KEY(uid,sport));
+CREATE TABLE IF NOT EXISTS ski_sizes(uid INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,side INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ski_maps(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE, sent TEXT, received TEXT, stamp INTEGER);
 CREATE TABLE IF NOT EXISTS spots(
  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER REFERENCES users ON DELETE CASCADE,
  x INTEGER,y INTEGER,kind INTEGER,created INTEGER DEFAULT(unixepoch()));
@@ -35,16 +37,75 @@ fn bounds(v: &Value) -> Option<(i64, i64)> {
     Some((origin(&v["x"])?, origin(&v["y"])?))
 }
 fn selected(c: &Connection, u: i64, s: &str) -> Result<Value> {
-    Ok(c.query_row("SELECT x,y,trip,terrain FROM plans WHERE uid=? AND sport=?",params![u,s],|r|Ok(json!({"x":r.get::<_,Option<i64>>(0)?,"y":r.get::<_,Option<i64>>(1)?,"trip":r.get::<_,Option<i64>>(2)?,"terrain":r.get::<_,i64>(3)?}))).optional()?.unwrap_or(json!({})))
+    Ok(c.query_row("SELECT x,y,trip,terrain,coalesce((SELECT side FROM ski_sizes WHERE uid=plans.uid AND plans.sport='ski'),96) FROM plans WHERE uid=? AND sport=?",params![u,s],|r|Ok(json!({"x":r.get::<_,Option<i64>>(0)?,"y":r.get::<_,Option<i64>>(1)?,"trip":r.get::<_,Option<i64>>(2)?,"terrain":r.get::<_,i64>(3)?,"side":r.get::<_,i64>(4)?}))).optional()?.unwrap_or(json!({})))
+}
+pub fn side(v: &Value) -> i64 {
+    v["side"]
+        .as_i64()
+        .filter(|n| matches!(n, 32 | 64))
+        .unwrap_or(96)
+}
+// Keep the original 12 x 12 tile indices, cropping both roads and terrain to
+// the same centred footprint. Estimates and actual transfers use this filter.
+pub fn crop(packet: &mut Value, kind: &str, width: i64) {
+    if width == 96 {
+        return;
+    }
+    let n = if matches!(kind, "vterrain" | "vdem") {
+        24
+    } else {
+        12
+    };
+    let start = (96 - width) * n / 192;
+    let range = start..n - start;
+    if let Some(rows) = packet["rows"].as_array_mut() {
+        rows.retain(|r| {
+            r[0].as_i64()
+                .is_some_and(|i| range.contains(&(i % n)) && range.contains(&(i / n)))
+        });
+    }
 }
 fn spots(c: &Connection, u: i64, x: i64, y: i64, watch: bool) -> Result<Vec<Value>> {
+    region_spots(c, u, x, y, watch, 96)
+}
+fn region_spots(
+    c: &Connection,
+    u: i64,
+    x: i64,
+    y: i64,
+    watch: bool,
+    width: i64,
+) -> Result<Vec<Value>> {
+    let margin = (96 - width) / 2;
+    let left = (x + margin) * 256;
+    let top = (y + margin) * 256;
+    query_spots(
+        c,
+        u,
+        [left, top, left + width * 256, top + width * 256],
+        watch.then_some((x, y)),
+    )
+}
+fn query_spots(
+    c: &Connection,
+    u: i64,
+    [left, top, right, bottom]: [i64; 4],
+    origin: Option<(i64, i64)>,
+) -> Result<Vec<Value>> {
     let mut q=c.prepare("SELECT s.id,s.x,s.y,s.kind,s.created,s.uid=?1,
  coalesce(sum(v.vote=1),0),coalesce(sum(v.vote=-1),0),coalesce(max(CASE WHEN v.uid=?1 THEN v.vote END),0),s.permanent
  FROM spots s LEFT JOIN votes v ON s.id=v.spot
- WHERE s.x>=?2 AND s.x<?2+24576 AND s.y>=?3 AND s.y<?3+24576
+ WHERE ((?2<=?5 AND s.x>=?2 AND s.x<?5) OR (?2>?5 AND (s.x>=?2 OR s.x<?5))) AND s.y>=?3 AND s.y<?6
  AND (s.permanent=1 OR s.created>unixepoch()-2592000) GROUP BY s.id ORDER BY s.created DESC,s.id DESC LIMIT ?4")?;
     let mut out = vec![];
-    let mut rows = q.query(params![u, x * 256, y * 256, if watch { 100 } else { -1 }])?;
+    let mut rows = q.query(params![
+        u,
+        left,
+        top,
+        if origin.is_some() { 100 } else { 500 },
+        right,
+        bottom
+    ])?;
     while let Some(r) = rows.next()? {
         let p: [i64; 10] = [
             r.get(0)?,
@@ -58,7 +119,7 @@ fn spots(c: &Connection, u: i64, x: i64, y: i64, watch: bool) -> Result<Vec<Valu
             r.get(8)?,
             r.get(9)?,
         ];
-        if watch {
+        if let Some((x, y)) = origin {
             out.push(json!([p[1] - x * 256, p[2] - y * 256, p[3], p[7] > 0]));
         } else {
             out.push(json!(p));
@@ -103,7 +164,14 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     }
     if s != "run" {
         guide["terrain"] = json!(plan["terrain"].as_i64().unwrap_or(2));
-        guide["spots"] = json!(spots(c, u, x, y, true)?);
+        let width = side(&plan);
+        guide["spots"] = json!(region_spots(c, u, x, y, true, width)?);
+        if s == "ski" {
+            guide["side"] = json!(width);
+            let info = manifest(c, u, &plan, x, y, &guide["spots"])?;
+            guide["mapId"] = info["id"].clone();
+            c.execute("INSERT INTO ski_maps(token,sent) SELECT token,?1 FROM devices WHERE uid=?2 AND token=?3 ON CONFLICT(token) DO UPDATE SET sent=excluded.sent",params![info.to_string(),u,hash(arg(v,"token"))])?;
+        }
         if let Some(id) = plan["trip"].as_i64() {
             if let Some(Value::Array(points)) = trip(c, u, id)? {
                 let path: Vec<_> = points
@@ -121,10 +189,58 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     }
     Ok(Json(guide).into_response())
 }
+fn manifest(c: &Connection, u: i64, plan: &Value, x: i64, y: i64, spots: &Value) -> Result<Value> {
+    let title: Option<String> = c
+        .query_row(
+            "SELECT title FROM trips WHERE uid=? AND id=?",
+            params![u, plan["trip"].as_i64()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let id = hash(&json!([plan, x, y, spots]).to_string());
+    Ok(
+        json!({"id":&id[..20],"x":x,"y":y,"side":side(plan),"terrain":plan["terrain"].as_i64().unwrap_or(2),"automatic":plan["x"].is_null(),"route":title,"hazards":spots.as_array().map(Vec::len)}),
+    )
+}
+pub fn acknowledge(c: &Connection, t: &str, ack: &Value) -> Result<()> {
+    let Some(id) = ack["id"].as_str() else {
+        return Ok(());
+    };
+    if !["roads", "terrain", "contours"].iter().all(|k| {
+        matches!(
+            arg(ack, k),
+            "pending" | "ready" | "partial" | "failed" | "off"
+        )
+    }) {
+        return Ok(());
+    }
+    c.execute("UPDATE ski_maps SET received=json_set(sent,'$.layers',json_object('roads',?1,'terrain',?2,'contours',?3)),stamp=unixepoch() WHERE token=?4 AND json_extract(sent,'$.id')=?5",params![arg(ack,"roads"),arg(ack,"terrain"),arg(ack,"contours"),t,id])?;
+    Ok(())
+}
+fn ski_status(c: &Connection, u: i64) -> Result<Value> {
+    let plan = selected(c, u, "ski")?;
+    let mut q=c.prepare("SELECT w.model,w.state,w.seen,w.remaining,w.capacity,m.received,m.stamp FROM devices d JOIN watch_status w USING(token) LEFT JOIN ski_maps m USING(token) WHERE d.uid=? AND w.sport='ski' ORDER BY w.seen DESC")?;
+    let mut rows = q.query([u])?;
+    let mut watches = Vec::new();
+    while let Some(row) = rows.next()? {
+        let mut area = Value::Null;
+        if let Some(raw) = row.get::<_, Option<String>>(5)? {
+            area = serde_json::from_str(&raw)?;
+            if let Some((x, y)) = bounds(&area) {
+                let markers = json!(region_spots(c, u, x, y, true, side(&plan))?);
+                let current = manifest(c, u, &plan, x, y, &markers)?;
+                area["matches"] = json!(area["id"] == current["id"]);
+            }
+        }
+        watches.push(json!({"model":row.get::<_,String>(0)?,"state":row.get::<_,String>(1)?,"seen":row.get::<_,i64>(2)?,"free":row.get::<_,i64>(3)?,"capacity":row.get::<_,i64>(4)?,"area":area,"stamp":row.get::<_,Option<i64>>(6)?}));
+    }
+    Ok(json!({"watches":watches,"plan":plan}))
+}
 pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Response> {
     let invalid = || fail(400, "Invalid selection or limit reached");
     let id = v["id"].as_i64().unwrap_or(-1);
     let result = match action {
+        "ski-status" => ski_status(c, u)?,
         "planner" => {
             let trips = c
                 .prepare("SELECT id,title FROM trips WHERE uid=? ORDER BY id DESC")?
@@ -165,10 +281,13 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                         build_map(layer, x, y);
                         return Ok(Json(json!({"waiting":true})).into_response());
                     };
-                    let packet: Value = serde_json::from_slice(&data)?;
+                    let mut packet: Value = serde_json::from_slice(&data)?;
+                    if sport(v) == "ski" {
+                        crop(&mut packet, layer, side(v));
+                    }
                     partial |= packet["partial"] == true;
                     pages += 1;
-                    largest = largest.max(data.len());
+                    largest = largest.max(serde_json::to_vec(&packet)?.len());
                     for row in packet["rows"].as_array().ok_or("map data")? {
                         bytes += row[1].as_str().ok_or("shape data")?.len();
                     }
@@ -203,6 +322,10 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             if xy.is_none() && (!v["x"].is_null() || !v["y"].is_null()) {
                 return Ok(invalid());
             }
+            if s == "ski" && !v["side"].is_null() && v["side"].as_i64() != Some(side(v)) {
+                return Ok(invalid());
+            }
+            let margin = if s == "ski" { (96 - side(v)) / 2 } else { 0 };
             let route = v["trip"].as_i64();
             if let Some(t) = route {
                 let Some(Value::Array(points)) = trip(c, u, t)? else {
@@ -213,17 +336,26 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 };
                 if s == "run"
                     || points.iter().any(|p| {
-                        !(x * 256..(x + 96) * 256).contains(&p[0].as_i64().unwrap())
-                            || !(y * 256..(y + 96) * 256).contains(&p[1].as_i64().unwrap())
+                        !((x + margin) * 256..(x + 96 - margin) * 256)
+                            .contains(&p[0].as_i64().unwrap())
+                            || !((y + margin) * 256..(y + 96 - margin) * 256)
+                                .contains(&p[1].as_i64().unwrap())
                     })
                 {
                     return Ok(fail(
                         400,
-                        "The entire GPX must fit inside the watch area. Choose a shorter segment.",
+                        "The entire GPX must fit inside the watch area. Choose a larger area or shorter segment.",
                     ));
                 }
             }
-            c.execute(
+            let tx = c.unchecked_transaction()?;
+            if s == "ski" {
+                tx.execute(
+                    "INSERT OR REPLACE INTO ski_sizes VALUES(?,?)",
+                    params![u, side(v)],
+                )?;
+            }
+            tx.execute(
                 "INSERT OR REPLACE INTO plans VALUES(?,?,?,?,?,?)",
                 params![
                     u,
@@ -238,6 +370,7 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                     }
                 ],
             )?;
+            tx.commit()?;
             if let Some((x, y)) = xy {
                 build_map("roads", x, y);
             }
@@ -266,6 +399,19 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
         "trip-remove" => {
             c.execute("DELETE FROM trips WHERE uid=? AND id=?", params![u, id])?;
             json!({})
+        }
+        "spots" if v.get("view").is_some() => {
+            let view = &v["view"];
+            let edge = |n: &Value| n.as_i64().filter(|n| (0..=131072 * 256).contains(n));
+            let (Some(l), Some(t), Some(r), Some(b)) = (
+                edge(&view[0]),
+                edge(&view[1]),
+                edge(&view[2]),
+                edge(&view[3]),
+            ) else {
+                return Ok(invalid());
+            };
+            json!({"spots":query_spots(c,u,[l,t,r,b],None)?})
         }
         "spots" => {
             let Some((x, y)) = bounds(v) else {
@@ -341,6 +487,45 @@ pub fn build_map(kind: &str, x: i64, y: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_maps_and_independent_viewport() -> Result<()> {
+        for (kind, n) in [
+            ("roads", 12),
+            ("contours", 12),
+            ("vterrain", 24),
+            ("vdem", 24),
+        ] {
+            let mut data = json!({"rows":(0..n*n).map(|i|json!([i,"data"])).collect::<Vec<_>>()});
+            crop(&mut data, kind, 32);
+            assert_eq!(data["rows"].as_array().unwrap().len(), n * n / 9);
+        }
+        let c = Connection::open_in_memory()?;
+        initialize(&c)?;
+        c.execute_batch("INSERT INTO users(name) VALUES ('a');")?;
+        let _ = browser(
+            &c,
+            1,
+            "plan",
+            &json!({"sport":"ski","x":8,"y":8,"side":32,"terrain":0}),
+        )?;
+        let _ = browser(
+            &c,
+            1,
+            "spot-add",
+            &json!({"sport":"ski","x":30000,"y":31000,"kind":2}),
+        )?;
+        assert!(region_spots(&c, 1, 8, 8, true, 32)?.is_empty());
+        assert_eq!(
+            query_spots(&c, 1, [29000, 30000, 32000, 32000], None)?.len(),
+            1
+        );
+        assert_eq!(
+            query_spots(&c, 1, [33000000, 30000, 32000, 32000], None)?.len(),
+            1
+        );
+        assert_eq!(region_spots(&c, 1, 72, 72, true, 32)?.len(), 1);
+        Ok(())
+    }
     #[test]
     fn community_lifecycle() -> Result<()> {
         let c = Connection::open_in_memory()?;

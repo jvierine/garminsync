@@ -34,6 +34,12 @@ class CloudMap extends RunMap {
     var path,spots,terrain=0,terrainReady=false,layerPage=0,layerTries=0,layerTag="";
     var contourPage=0,contourTries=0,contourReady=false,contourPartial=false,contourTag="";
     function wantsContours(){return sport.equals("ski") && !contourReady && contourTries<8;}
+    var mapSide=96,mapId=null;
+    function border(){return (96-mapSide)/2;}
+    function insideTile(id,side) {
+        var edge=border()*side/96;
+        return id%side>=edge && id%side<side-edge && id/side>=edge && id/side<side-edge;
+    }
     var blank=false,requestedAt=0;
     var world=null,fetchWorld=false,localHistory=false;
     var gridReceipt=null,gridBig=null,gridMini=null;
@@ -58,6 +64,25 @@ class CloudMap extends RunMap {
         if (scan<144) { timer.start(method(:measure),75,false); }
         else { sync(); }
     }
+    // Release superseded map payloads in small batches before downloading
+    // replacements. Never touch the activity queue or pairing credentials.
+    var clearing=144;
+    function releaseMapKey(key) {
+        var len=payload(key);
+        if (len>0) {Store.deleteValue(key);used-=len;}
+    }
+    function clearOldMap() as Void {
+        for (var i=0;i<8;i++) {
+            if (!roads) {releaseMapKey("v"+clearing);}
+            if (!contourReady) {releaseMapKey("c"+clearing);}
+            if (!terrainReady || terrain==0) {
+                for (var j=0;j<4;j++) {releaseMapKey("h"+(clearing+j*144));}
+            }
+            clearing++;
+        }
+        if (clearing<144) {timer.start(method(:clearOldMap),60,false);}
+        else {cacheArea=-1;sync();}
+    }
     function storageLeft() { return PROFILE_LIMIT-used-131072-queue.size()*16-(world==null ? 0 : world.usedBytes()); }
     function cache(key,entry) {
         var diff=entry[entry.size()-1].length()-payload(key);
@@ -77,12 +102,15 @@ class CloudMap extends RunMap {
     function report() {
         if (token!=null && code==null && !busy && !offline) {send("report",{});}
     }
-    function sameTerrain() { return layerTag.equals("vec-"+terrain.toString()+"-"+atlas[0][0]+"-"+atlas[1][0]); }
+    function sameTerrain() { return layerTag.equals("vec-"+terrain.toString()+"-"+atlas[0][0]+"-"+atlas[1][0]+sizeTag()); }
+    function sizeTag(){return mapSide==96 ? "" : "-"+mapSide;}
     function resetPages() {
         contourPage=0;contourTries=0;contourPartial=false;page=0;tries=0;layerPage=0;layerTries=0;terrainReady=false;roads=false;
     }
     function restorePlan(p) {
         pinned=p["pinned"]==true;
+        mapId=p["mapId"];
+        mapSide=p["side"]==32 ? 32 : (p["side"]==64 ? 64 : 96);
         path=p["path"];spots=p["spots"];terrain=p["terrain"];
         if (terrain==null) {terrain=0;}
     }
@@ -115,6 +143,17 @@ class CloudMap extends RunMap {
             queue=[];
             for (var i=0;i<count;i++) {queue.addAll(Store.getValue("pending"+i));}
         }
+        if (sport.equals("ski") && token!=null && code==null) {
+            var region=Store.getValue("region") as Lang.Array or Null;
+            var plan=Store.getValue("plan");
+            if (region!=null && plan!=null) {
+                restorePlan(plan);
+                var old=Store.getValue("track") as Lang.Array or Null;
+                if (old!=null && Store.getValue("track2")!=null) {old.addAll(Store.getValue("track2"));}
+                path=old;spots=Store.getValue("spots");
+                install(region[0],region[1],atlas[2][0],atlas[3][0]);
+            }
+        }
         timer=new Timer.Timer();
         timer.start(method(:measure),75,false);
     }
@@ -123,6 +162,14 @@ class CloudMap extends RunMap {
         busy=true;requestedAt=System.getTimer();
         args["op"]=op;
         reporting=op.equals("report");
+        if (sport.equals("ski")) {
+            args["side"]=mapSide;
+            if (ready && !blank && mapId!=null && (reporting || args["page"]==0)) {
+                args["cached"]={"id"=>mapId,"roads"=>roads ? (limited ? "partial" : "ready") : (tries>=6 ? "failed" : "pending"),
+                    "terrain"=>terrain==0 ? "off" : (terrainReady ? "ready" : (layerTries>=8 ? "failed" : "pending")),
+                    "contours"=>contourReady ? (contourPartial ? "partial" : "ready") : (contourTries>=8 ? "failed" : "pending")};
+            }
+        }
         if (reporting && gridReceipt!=null) {args["receipt"]=gridReceipt;}
         if (token!=null) {
             args["token"]=token;
@@ -141,7 +188,7 @@ class CloudMap extends RunMap {
             :responseType=>Net.HTTP_RESPONSE_CONTENT_TYPE_JSON},method(:response));
     }
     function sync() as Void {
-        if (scan<144 || busy || (session!=null && blank)) { return; }
+        if (clearing<144 || scan<144 || busy || (session!=null && blank && !sport.equals("ski"))) { return; }
         timer.stop();
         if (token==null) { send("pair",{}); }
         else if (code!=null) { send("check",{}); }
@@ -154,6 +201,8 @@ class CloudMap extends RunMap {
             var args={"sport"=>sport};
             if (rx!=null) {args["x"]=rx;args["y"]=ry;}
             send("plan",args);
+        } else if (sport.equals("ski") && waitGPS && rx==null && !saved) {
+            phase="Waiting for GPS";
         } else if (!saved && needGrid) {
             needGrid=false;
 
@@ -193,7 +242,7 @@ class CloudMap extends RunMap {
         }
     }
     function handle(rc,d) {
-        if (blank && session!=null) { return; }
+        if (blank && session!=null && !sport.equals("ski")) { return; }
         if (blank && saved && (token==null || code!=null)) {return;}
         if (rc!=200 || !(d instanceof Lang.Dictionary)) {
             recentering=false;
@@ -218,6 +267,10 @@ class CloudMap extends RunMap {
 
             }
             if (!saved && !ready && rx!=null) { emptyGrid(); }
+            if (sport.equals("ski") && !saved && token!=null && code==null) {
+                planning=false;
+                timer.start(method(:sync),30000,false);
+            }
             Ui.requestUpdate();
             return;
         }
@@ -253,7 +306,7 @@ class CloudMap extends RunMap {
             waitGPS=true;planning=false;phase="Waiting for GPS";
             sync();
         } else if (status.equals("plan")) {
-            planData=d;
+            waitGPS=false;planData=d;
             needGrid=true;
             sync();
         } else if (status.equals("contours")) {
@@ -289,7 +342,7 @@ class CloudMap extends RunMap {
             blank=false;restorePlan(planData);
             planData=null;
             Store.deleteValue("region");
-            Store.setValue("plan",{"pinned"=>pinned,"terrain"=>terrain});
+            Store.setValue("plan",{"pinned"=>pinned,"terrain"=>terrain,"side"=>mapSide,"mapId"=>mapId});
             if (path!=null) {var split=path.size()<120 ? path.size() : 120;
                 Store.setValue("track",path.slice(0,split));Store.setValue("track2",path.slice(split,path.size()));} else {Store.deleteValue("track");}
             if (spots!=null) {Store.setValue("spots",spots);} else {Store.deleteValue("spots");}
@@ -306,7 +359,12 @@ class CloudMap extends RunMap {
             }
             install(d["x"],d["y"],d["bits"],d["large"]);
             gridReceipt=d["receipt"];gridBig=d["bigCount"];gridMini=d["miniCount"];
-            sync();
+            if (sport.equals("ski") && (!roads || !contourReady || (terrain!=0 && !terrainReady))) {
+                if (!roads) {Store.deleteValue("roads");}
+                if (!contourReady) {Store.deleteValue("contours");}
+                if (!terrainReady || terrain==0) {Store.deleteValue("terrain");}
+                clearing=0;clearOldMap();
+            } else {sync();}
         } else if (status.equals("building")) {
             if (saved) { sync(); return; }
             if (terrain!=0 && !terrainReady && layerTries<8) {
@@ -330,7 +388,7 @@ class CloudMap extends RunMap {
                 limited=limited || d["partial"]==true;
                 if (tries>=6) {report();}
                 else if (d["more"]) { page++; timer.start(method(:sync),300,false); }
-                else { Store.setValue("roads",[atlas[0][0],atlas[1][0],limited]); roads=true;report(); }
+                else { Store.setValue("roads",[atlas[0][0],atlas[1][0],limited,mapSide]); roads=true;report(); }
             } catch (e) { full=e instanceof Lang.StorageFullException;tries=6;report(); }
         }
         Ui.requestUpdate();
@@ -339,15 +397,15 @@ class CloudMap extends RunMap {
         atlas=[[a],[b],[rows],[parents],48.0,48.0];
         bits=atlas[2]; large=atlas[3]; cacheArea=-1;
         var reg=Store.getValue("roads") as Lang.Array or Null;
-        roads=reg!=null && reg[0]==a && reg[1]==b;
+        roads=reg!=null && reg[0]==a && reg[1]==b && (reg.size()>3 ? reg[3]==mapSide : mapSide==96);
         limited=roads && reg.size()>2 && reg[2]==true;
         if (sport.equals("ski")) {
-            contourTag="iso1-"+a+"-"+b;
+            contourTag="iso1-"+a+"-"+b+sizeTag();
             var stored=Store.getValue("contours") as Lang.Array or Null;
             contourReady=stored!=null && contourTag.equals(stored[0]);
             contourPartial=contourReady && stored[1];
         }
-        layerTag="vec-"+terrain.toString()+"-"+a+"-"+b;
+        layerTag="vec-"+terrain.toString()+"-"+a+"-"+b+sizeTag();
         terrainReady=layerTag.equals(Store.getValue("terrain"));
         ready=true; outside=true;lastMove=System.getTimer();
         if (sport.equals("run")) {
@@ -360,6 +418,7 @@ class CloudMap extends RunMap {
         }
     }
     function loadTile(id) {
+        if (mapSide<96 && !insideTile(id,12)) {return new [0]b;}
         var entry=Store.getValue("v"+id) as Lang.Array or Null;
         if (entry==null || entry[0]!=atlas[0][0] || entry[1]!=atlas[1][0]) { return new [0]b; }
         return Codec.convertEncodedString(entry[2],{
@@ -376,14 +435,17 @@ class CloudMap extends RunMap {
         blank=true;offline=true;planning=true;pinned=false;
         timer.stop();
         var a=makeAtlas();
-        terrain=0;path=null;spots=null;
+        mapSide=96;mapId=null;terrain=0;path=null;spots=null;
         localHistory=world!=null && world.windowAt(rx,ry,a[2][0],a[3][0]);
         if (world!=null) {world.recent(rx,ry,a[2][0],a[3][0],queue);}
         install(rx,ry,a[2][0],a[3][0]);
     }
     function updatePosition(ll,now) {
-        if (sport.equals("run")) {lastFix=ll;}
-        if (ready) { RunMap.updatePosition(ll,now); }
+        lastFix=ll;
+        if (ready) {
+            RunMap.updatePosition(ll,now);
+            if (mapSide<96 && (x<border() || y<border() || x>=96-border() || y>=96-border())) {outside=true;}
+        }
         // GPS can arrive after the saved map, or move while roads download.
         // Replan once without waiting for the ordinary edge refresh cooldown.
         if (ready && outside && sport.equals("run") && good && !busy && !offline && !blank && !recentering && !saved && token!=null && code==null) {
@@ -393,7 +455,8 @@ class CloudMap extends RunMap {
             sync();
             return;
         }
-        if (rx==null || (ready && !pinned && good && !busy && (outside || x<10 || y<10 || x>86 || y>86) && (lastMove==0 || now-lastMove>60000))) {
+        var edge=mapSide==32 ? 38 : border()+10;
+        if (rx==null || (ready && !pinned && good && !busy && (outside || x<edge || y<edge || x>96-edge || y>96-edge) && (lastMove==0 || now-lastMove>60000))) {
             if (rx!=null) { lastMove=now;planning=false; }
             rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
             ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
@@ -401,7 +464,7 @@ class CloudMap extends RunMap {
         }
         if (!ready && offline && rx!=null) {emptyGrid();}
         if (ready) {
-            if (outside && (!pinned || sport.equals("run")) && (offline || blank) && !busy) {
+            if (!sport.equals("ski") && outside && (!pinned || sport.equals("run")) && (offline || blank) && !busy) {
                 rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
                 ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
                 emptyGrid();RunMap.updatePosition(ll,now);
@@ -417,6 +480,7 @@ class CloudMap extends RunMap {
             // Wait for the correct area instead of discarding history on START.
             return;
         }
+        if (ready && session==null && !good && sport.equals("ski")) {return;}
         if (!ready || (outside && session==null)) {
             if (!busy) {  planning=false; sync(); }
             return;

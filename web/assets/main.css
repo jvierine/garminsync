@@ -775,7 +775,9 @@ dialog h2 {
   display: flow-root;
 }
 .leaflet-contours-pane text {
-  font: 600 11px system-ui, sans-serif;
+  font:
+    600 11px system-ui,
+    sans-serif;
   paint-order: stroke;
   stroke: #fffdf5;
   stroke-width: 3px;
@@ -789,4 +791,94 @@ dialog h2 {
 #mapHelpContours {
   font-size: 0.88rem;
   color: #46635c;
+}
+#skiStatus,
+#skiOptions {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #cadad3;
+  background: white;
+  overflow-wrap: anywhere;
+}
+#skiStatus p,
+#skiOptions p {
+  margin: 8px 0;
+  font-size: 0.92rem;
+}
+#skiOptions label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 650;
+  flex-wrap: wrap;
+}
+#skiOptions label:first-child {
+  flex-wrap: nowrap;
+}
+#skiOptions input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: #08775d;
+  cursor: pointer;
+}
+#skiStatus .good {
+  color: #04674e;
+}
+.skiCard {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #d9e4df;
+}
+.skiCard small {
+  display: inline-block;
+  letter-spacing: 0;
+  margin-right: 12px;
+}
+.skiCard button {
+  margin-top: 6px;
+}
+.skiLayers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.skiLayers span {
+  background: #eef7f3;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 0.88rem;
+}
+.skiLayers .attention {
+  background: #fff0cd;
+  color: #7b4800;
+}
+.fitAlert {
+  background: #fff0e8;
+  border-left: 4px solid #b62e0a;
+  color: #8b220a;
+  padding: 12px;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .alpine #dashboard .row {
+    flex-wrap: wrap;
+  }
+  .alpine #planTools > * {
+    width: 100%;
+    max-width: 100%;
+    flex: auto;
+  }
+  .alpine #dashboard select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .alpine #dashboard article {
+    min-width: 0;
+  }
+  .alpine #dashboard {
+    overflow-wrap: anywhere;
+  }
 }

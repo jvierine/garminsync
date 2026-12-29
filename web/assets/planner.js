@@ -60,10 +60,21 @@ const square = (ll) =>
       Math.min(130976, Math.max(0, Math.floor(v / 2048) * 8 - 48)),
     ]),
   );
-const extent = ({ x, y }) =>
-  L.latLngBounds(map.unproject([x, y], 9), map.unproject([x + 96, y + 96], 9));
+const widthChoice = () => (sport === "ski" ? Number($("side").value) : 96);
+const extent = ({ x, y }, side = widthChoice()) => {
+  const m = (96 - side) / 2;
+  return L.latLngBounds(
+    map.unproject([x + m, y + m], 9),
+    map.unproject([x + 96 - m, y + 96 - m], 9),
+  );
+};
 function choose(next, move = true) {
   area = next;
+  if (sport === "ski") {
+    $("follow").checked = !area;
+    sizes();
+    watchOutline?.remove();
+  }
   box?.remove();
   if (area) {
     box = L.rectangle(extent(area), {
@@ -76,7 +87,11 @@ function choose(next, move = true) {
     if (move) map.fitBounds(box.getBounds(), { padding: [16, 16] });
   }
   $("planState").textContent = area
-    ? "Dashed outline · 96 × 96 minis. Save to replace this mode’s previous watch area."
+    ? sport === "ski"
+      ? "Dashed outline · " +
+        mapWidth(area, widthChoice()) +
+        " wide. Save to update the watch."
+      : "Dashed outline · 96 × 96 minis. Save to replace this mode’s previous watch area."
     : "Auto GPS · The watch requests nearby roads and paths when connected. Tap Select watch area to prepare a fixed region.";
   preview();
   estimateMap();
@@ -97,7 +112,7 @@ function arm(mode) {
     $("planState").textContent =
       mode === "area"
         ? "Tap the map to select the centre of the watch area."
-        : "Tap a location to review the report before sharing.";
+        : "Tap anywhere on the map, including outside the watch area.";
     $("map").scrollIntoView({ block: "center" });
   }
 }
@@ -114,17 +129,29 @@ $("terrain").onchange = () => {
   estimateMap();
 };
 const names = ["", "Cornice", "Crevasse", "Rockfall", "Other hazard"];
+let spotRequest = 0;
 async function reportList() {
   if (!alpine) return;
-  const a = area || square(map.getCenter());
-  const answer = await api("spots", a);
-  if (JSON.stringify(a) !== JSON.stringify(area || square(map.getCenter())))
-    return;
+  const ticket = ++spotRequest;
+  const bounds = map.getBounds(),
+    world = 131072 * 256;
+  const nw = map.project(bounds.getNorthWest(), 9).multiplyBy(256).floor(),
+    se = map.project(bounds.getSouthEast(), 9).multiplyBy(256).ceil();
+  const wrap = (x) => ((x % world) + world) % world,
+    all = se.x - nw.x >= world;
+  const view = [
+    all ? 0 : wrap(nw.x),
+    Math.max(0, nw.y),
+    all ? world : wrap(se.x),
+    Math.min(world, se.y),
+  ];
+  const answer = await api("spots", { view });
+  if (ticket !== spotRequest) return;
   markers.clearLayers();
   $("spotState").textContent =
-    answer.spots.length +
-    " reports in " +
-    (area ? "the selected area." : "the area around map centre.");
+    answer.spots.length === 500
+      ? "Showing the latest 500 reports. Zoom in for more detail."
+      : answer.spots.length + " reports in view.";
   for (const [
     id,
     x,
@@ -165,7 +192,10 @@ async function reportList() {
       card.append(b);
     }
     const title = names[k] + (no ? " · disputed" : "");
-    L.marker(pos([x, y]), {
+    const location = pos([x, y]);
+    location.lng +=
+      360 * Math.round((map.getCenter().lng - location.lng) / 360);
+    L.marker(location, {
       title,
       icon: L.divIcon({
         className: "hazard-marker",
@@ -204,7 +234,11 @@ async function preview() {
     if (r.paths) {
       const ns = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(ns, "svg");
-      svg.setAttribute("viewBox", "0 0 768 768");
+      const m = (96 - widthChoice()) * 4;
+      svg.setAttribute(
+        "viewBox",
+        [m, m, widthChoice() * 8, widthChoice() * 8].join(" "),
+      );
       svg.setAttribute("preserveAspectRatio", "none");
       for (const [fill, d] of r.paths) {
         const shape = document.createElementNS(ns, "path");
@@ -251,13 +285,16 @@ async function showTrip(center) {
     const a = square(b.getCenter());
     for (const [index, key] of ["x", "y"].entries()) {
       const vals = r.points.map((p) => p[index] / 256);
-      const low = Math.floor((Math.max(...vals) - 96) / 8) * 8 + 8,
-        high = Math.floor(Math.min(...vals) / 8) * 8;
+      const m = (96 - widthChoice()) / 2;
+      const low = Math.floor((Math.max(...vals) - 96 + m) / 8) * 8 + 8,
+        high = Math.floor((Math.min(...vals) - m) / 8) * 8;
       if (low <= high) a[key] = Math.max(low, Math.min(high, a[key]));
     }
     choose(a);
     if (!extent(a).contains(b))
-      notify("Route exceeds the watch area. Choose a shorter GPX segment.");
+      notify(
+        "Route exceeds the watch area. Choose a larger map or shorter GPX segment.",
+      );
   }
 }
 $("trips").onchange = () => showTrip(true);
@@ -313,6 +350,7 @@ $("savePlan").onclick = async () => {
   await api("plan", {
     sport,
     ...area,
+    side: widthChoice(),
     terrain,
     trip: Number($("trips").value) || null,
   });
@@ -325,6 +363,7 @@ $("savePlan").onclick = async () => {
 };
 window.planInit = async () => {
   if (!alpine) providerStatus();
+  if (sport === "ski" && initial) watchReport();
   if (initial) {
     if (alpine) {
       $("legend").hidden = true;
@@ -340,6 +379,10 @@ window.planInit = async () => {
   }
   markers = L.layerGroup().addTo(map);
   const config = await tripList();
+  if (sport === "ski") {
+    $("side").value = String(config.side || 96);
+    skiControls();
+  }
   $("trips").value = config.trip || "";
   $("terrain").value = String(config.terrain ?? (alpine ? 2 : 0));
   choose(config.x == null ? null : { x: config.x, y: config.y });
@@ -355,10 +398,6 @@ window.planInit = async () => {
     if (prev === "spot") {
       const [x, y] = point(e.latlng),
         kind = Number($("kind").value);
-      if (area && !extent(area).contains(e.latlng)) {
-        notify("Choose a location inside the area.");
-        return;
-      }
       if (
         confirm(
           "Share an unverified " +
@@ -366,7 +405,7 @@ window.planInit = async () => {
             " report at " +
             e.latlng.lat.toFixed(5) +
             ", " +
-            e.latlng.lng.toFixed(5) +
+            e.latlng.wrap().lng.toFixed(5) +
             (sport === "ski"
               ? " indefinitely with signed-in users of both mountain apps? You can withdraw it later."
               : " for 30 days?"),
@@ -378,7 +417,7 @@ window.planInit = async () => {
     }
   });
   map.on("moveend", () => {
-    if (!area) reportList();
+    reportList();
   });
   await reportList();
 };
@@ -443,8 +482,15 @@ let estimateId = 0;
 async function estimateMap() {
   const id = ++estimateId,
     label = $("mapSize");
-  label.hidden = !area;
-  if (!area) return;
+  const selected = area || (sport === "ski" ? lastArea : null);
+  const warning = $("fitWarning");
+  warning.hidden = true;
+  label.hidden = !selected && sport !== "ski";
+  if (!selected) {
+    label.textContent =
+      "Fit unknown until the watch sends its GPS area and available storage.";
+    return;
+  }
   label.textContent = "Checking selected map size…";
   const size = (n) =>
     n < 1048576
@@ -454,7 +500,9 @@ async function estimateMap() {
     for (let count = 0; count < 32; count++) {
       const data = await api("map-size", {
         sport,
-        ...area,
+        x: selected.x,
+        y: selected.y,
+        side: widthChoice(),
         terrain: alpine ? Number($("terrain").value) : 0,
       });
       if (id !== estimateId) return;
@@ -466,15 +514,31 @@ async function estimateMap() {
         continue;
       }
       const lines = [
-        "Vector map · " +
+        (area ? "Vector map · " : "Estimate at last watch location · ") +
           size(data.bytes) +
-          (data.partial ? " · limited road detail" : ""),
+          (data.partial ? " · partial detail" : ""),
       ];
       if (!data.watches.length)
         lines.push("Open the linked watch app to check available space.");
       for (const w of data.watches) {
-        const verdict =
-          data.bytes <= w.free
+        const stale = Date.now() / 1000 - w.seen > 86400;
+        if (
+          sport === "ski" &&
+          (data.bytes > w.free || data.bytes > w.capacity - 131072)
+        ) {
+          const impossible = data.bytes > w.capacity - 131072;
+          warning.hidden = false;
+          warning.textContent =
+            (impossible
+              ? "Map won’t fit. "
+              : "Map exceeds the last reported free space. It may fit after replacing the previous map. ") +
+            (widthChoice() > 32
+              ? "Choose a smaller area."
+              : "Turn off the slope layer or change area.");
+        }
+        const verdict = stale
+          ? "Fit unknown · refresh watch storage"
+          : data.bytes <= w.free && data.bytes <= w.capacity - 131072
             ? "Should fit"
             : data.bytes > w.capacity - 131072
               ? "Too large"
@@ -488,13 +552,14 @@ async function estimateMap() {
             " free at last report",
         );
       }
-      lines.push(
-        "Phone relays " +
-          data.pages +
-          " map packets, up to " +
-          size(data.maxPage) +
-          " each. Phone storage is not reported.",
-      );
+      if (sport !== "ski")
+        lines.push(
+          "Phone relays " +
+            data.pages +
+            " map packets, up to " +
+            size(data.maxPage) +
+            " each. Phone storage is not reported.",
+        );
       label.textContent = lines.join("\n");
       return;
     }

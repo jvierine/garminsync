@@ -143,7 +143,6 @@ for k, v in dict(
     SPOTS="null"
     if run
     else "[[18660,17560,1,false],[19400,17650,2,false],[19110,18060,3,false]]",
-    SEED=seed,
     PTS="[" + ",".join(pts) + "]",
     PAGE1=18 if run else 16,
     PAGE2=64 if run else 65,
@@ -158,6 +157,7 @@ for k, v in dict(
     else "3.1+0.8*Math.sin(k*0.21)",
     ASC="(k<40 ? k*6 : 240)" if ski else "k*3",
     DESC="(k<40 ? 0 : (k-40)*6)" if ski else "k/3",
+    SEED=seed,
 ).items():
     driver = driver.replace(k, str(v))
 

@@ -123,7 +123,7 @@ class Alpine extends CloudMap {
     // intermediate lines at small scales. Roads and hazards are drawn later.
     var contourLabel=false;
     function paintContours(dc,tile,span,budget) {
-        if (!contourReady) {return true;}
+        if (!contourReady || !insideTile(tile[0],12)) {return true;}
         if (shade==null) {
             contourLabel=false;
             var e=Store.getValue("c"+tile[0]) as Lang.Array or Null;
@@ -164,6 +164,7 @@ class Alpine extends CloudMap {
         return true;
     }
     function paint(dc,tile,span) {
+        if (!insideTile(tile[0],12)) {return true;}
         if (shade==null) {shadePos=terrainReady && terrain!=0 && sameTerrain() ? 0 : 4;}
         var budget=150;
         while (shadePos<4) {
@@ -200,7 +201,8 @@ class Alpine extends CloudMap {
     }
     function map(dc) {
         var span=levels[level], s=span/8;
-        var ox=dc.getWidth()/2-(x*s).toNumber(),oy=dc.getHeight()/2-(y*s).toNumber();
+        var mx=good ? x : 48.0,my=good ? y : 48.0;
+        var ox=dc.getWidth()/2-(mx*s).toNumber(),oy=dc.getHeight()/2-(my*s).toNumber();
         vectors(dc,ox,oy,span);
         var k,a,b;
         if (path!=null) {
@@ -240,6 +242,7 @@ class Alpine extends CloudMap {
         dc.setColor(G.COLOR_WHITE,0x061116);dc.clear();
         var active=session!=null && session.isRecording();
         var title=saved ? "SAVED" : (session==null ? "READY" : (active ? "RECORDING" : "PAUSED"));
+        if (!good && session==null && !saved) {title="MAP PREVIEW";}
         if (about) {
             label(dc,70,G.FONT_SMALL,"Terrain",0x6fffd0);
             label(dc,119,G.FONT_XTINY,"NVE / Mapzen DEM",G.COLOR_WHITE);
@@ -273,7 +276,7 @@ class Alpine extends CloudMap {
                 label(dc,61,G.FONT_XTINY,rateText==null ? "-- m/h" : rateText,color);
             }
             dc.setClip(0,dc.getHeight()*top/390,dc.getWidth(),dc.getHeight()*(285-top)/390);
-            if (good && !outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,good ? "Outside map" : "Waiting for GPS",G.COLOR_WHITE); }
+            if (!good || !outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
             dc.clearClip();
             label(dc,302,G.FONT_XTINY,layer,0xffc338);
             if (active) {
@@ -284,6 +287,7 @@ class Alpine extends CloudMap {
                 return;
             }
         }
+        if (!good && !saved && session==null) {label(dc,344,G.FONT_XTINY,"Finding GPS",0x9fd1ef);return;}
         if (!saved && warning()!=null && session==null) {label(dc,344,G.FONT_XTINY,warning(),0xffbc43);return;}
         if (stats && !stopped) { label(dc,305,G.FONT_XTINY,warning()!=null ? warning() : offline ? "Offline" : roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }
         if (session==null && !saved && ready && wantsContours() && !offline) {label(dc,344,G.FONT_XTINY,"Loading contours",0x9fd1ef);return;}
