@@ -33,6 +33,7 @@ class CloudMap extends RunMap {
     var sport="run",offline=false,pinned=false,planning=false,waitGPS=false;
     var path,spots,terrain=0,terrainReady=false,layerPage=0,layerTries=0,layerTag="";
     var blank=false,requestedAt=0;
+    var world=null,fetchWorld=false,localHistory=false;
     var gridReceipt=null,gridBig=null,gridMini=null;
     var lastFix=null,recentering=false;
     var lastMove=0,needGrid=false,planData;
@@ -54,7 +55,7 @@ class CloudMap extends RunMap {
         if (scan<144) { timer.start(method(:measure),75,false); }
         else { sync(); }
     }
-    function storageLeft() { return PROFILE_LIMIT-used-131072-queue.size()*16; }
+    function storageLeft() { return PROFILE_LIMIT-used-131072-queue.size()*16-(world==null ? 0 : world.usedBytes()); }
     function cache(key,entry) {
         var diff=entry[entry.size()-1].length()-payload(key);
         if (diff>0 && diff>storageLeft()) { full=true;return false; }
@@ -101,6 +102,7 @@ class CloudMap extends RunMap {
     }
     function initialize() {
         RunMap.initialize();
+        if (sport.equals("run")) {world=new WorldCache();}
         token=Store.getValue("token");
         code=Store.getValue("code");
         var q=Store.getValue("queue") as Lang.Array or Null;
@@ -114,6 +116,7 @@ class CloudMap extends RunMap {
         timer.start(method(:measure),75,false);
     }
     function send(op,args) {
+        fetchWorld=op.equals("world");
         busy=true;requestedAt=System.getTimer();
         args["op"]=op;
         reporting=op.equals("report");
@@ -121,8 +124,9 @@ class CloudMap extends RunMap {
         if (token!=null) {
             args["token"]=token;
             if (reporting || op.equals("plan") || op.equals("check")) {
+                if (world!=null) {args["worldCount"]=world.count();}
                 args["report"]={"sport"=>sport,"model"=>"PROFILE_NAME","capacity"=>PROFILE_LIMIT,
-                    "used"=>used,"ram"=>System.getSystemStats().freeMemory,
+                    "used"=>used+(world==null ? 0 : world.usedBytes()),"ram"=>System.getSystemStats().freeMemory,
                     "left"=>storageLeft()>0 ? storageLeft() : 0,
                     "state"=>full ? "full" : (warning()!=null ? "partial" :
                         (ready && roads && (terrain==0 || terrainReady) && !blank ? "cached" : "pending"))};
@@ -151,7 +155,9 @@ class CloudMap extends RunMap {
             needGrid=false;
 
             phase="Syncing grid";
-            send("pull",{"x"=>planData["x"],"y"=>planData["y"]});
+            send("pull",{"x"=>planData["x"],"y"=>planData["y"],"packed"=>world!=null});
+        } else if (!saved && world!=null && world.version!=null && session==null) {
+            send("world",world.request());
         } else if (!saved && ready && terrain!=0 && !terrainReady && layerTries<8) {
             send(terrain==1 ? "vterrain" : "vdem",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>layerPage});
         } else if (!saved && ready && !roads && tries<6) {
@@ -162,6 +168,15 @@ class CloudMap extends RunMap {
     }
     function response(rc as Lang.Number,d as Lang.Dictionary or Lang.String or Lang.ByteArray or Toybox.PersistedContent.Iterator or Null) as Void {
         busy=false;
+        if (fetchWorld) {
+            fetchWorld=false;
+            if (rc==200 && d instanceof Lang.Dictionary && d["status"]!=null && !d["status"].equals("expired")) {
+                try {world.accept(d,storageLeft());}
+                catch (err) {world.cancel();}
+                Ui.requestUpdate();sync();return;
+            }
+            world.cancel();
+        }
         if (reporting) {
             reporting=false;
             if (saved && queue.size()>0) {sync();}
@@ -182,8 +197,13 @@ class CloudMap extends RunMap {
             offline=true;
             if (!saved && !ready && code==null && queue.size()==0 && Store.getValue("region")!=null) {
                 var reg=Store.getValue("region") as Lang.Array or Null;
-                var rows=Store.getValue("first") as Lang.Array or Null;
-                rows.addAll(Store.getValue("last"));
+                var rows;
+                if (world!=null && reg[2] instanceof Lang.ByteArray) {
+                    var cells=world.unpack(reg[2]);rows=cells[0];reg[2]=cells[1];
+                } else {
+                    rows=Store.getValue("first") as Lang.Array or Null;
+                    rows.addAll(Store.getValue("last"));
+                }
                 var p=Store.getValue("plan");
                 if (p!=null) { restorePlan(p);path=Store.getValue("track");
                     if (path!=null && Store.getValue("track2")!=null) {path.addAll(Store.getValue("track2"));}
@@ -199,6 +219,7 @@ class CloudMap extends RunMap {
         if (saved && queue.size()>0 && !d["status"].equals("saved") && !d["status"].equals("expired")) { sync();return; }
         offline=false;
         var status=d["status"];
+        if (world!=null && d["world"]!=null) {world.pending(d["world"]);}
         if (d["code"]!=null) {
             token=d["token"]; code=d["code"];
             Store.setValue("token",token); Store.setValue("code",code);
@@ -209,18 +230,23 @@ class CloudMap extends RunMap {
         } else if (status.equals("expired")) {
             var unpaired=code!=null;
             Store.clearValues();
+            if (world!=null) {world=new WorldCache();}
             if (unpaired) {saveQueue();}
             token=null; code=null; if (!unpaired) {queue=[];} ready=false; planning=false;waitGPS=false;
             phase="Link expired";
         } else if (status.equals("linked")) {
             Store.deleteValue("code"); code=null; sync();
         } else if (status.equals("saved")) {
+            if (world!=null) {
+                try {world.remember(queue.slice(0,batch));}
+                catch (err instanceof Lang.StorageFullException) {full=true;}
+            }
             queue=queue.slice(batch,queue.size());
             saveQueue();
             phase="Synced"; sync();
         } else if (status.equals("gps")) {
             waitGPS=true;planning=false;phase="Waiting for GPS";
-            if (rx!=null) {sync();}
+            sync();
         } else if (status.equals("plan")) {
             planData=d;
             needGrid=true;
@@ -245,9 +271,17 @@ class CloudMap extends RunMap {
             if (path!=null) {var split=path.size()<120 ? path.size() : 120;
                 Store.setValue("track",path.slice(0,split));Store.setValue("track2",path.slice(split,path.size()));} else {Store.deleteValue("track");}
             if (spots!=null) {Store.setValue("spots",spots);} else {Store.deleteValue("spots");}
+            if (world!=null && d["packed"]!=null) {
+                var packed=world.decode(d["packed"]);
+                var grid=world.unpack(packed);
+                d["bits"]=grid[0];d["large"]=grid[1];
+                Store.setValue("region",[d["x"],d["y"],packed]);
+                Store.deleteValue("first");Store.deleteValue("last");
+            } else {
             Store.setValue("first",d["bits"].slice(0,48));
             Store.setValue("last",d["bits"].slice(48,96));
             Store.setValue("region",[d["x"],d["y"],d["large"]]);
+            }
             install(d["x"],d["y"],d["bits"],d["large"]);
             gridReceipt=d["receipt"];gridBig=d["bigCount"];gridMini=d["miniCount"];
             sync();
@@ -312,6 +346,8 @@ class CloudMap extends RunMap {
         timer.stop();
         var a=makeAtlas();
         terrain=0;path=null;spots=null;
+        localHistory=world!=null && world.windowAt(rx,ry,a[2][0],a[3][0]);
+        if (world!=null) {world.recent(rx,ry,a[2][0],a[3][0],queue);}
         install(rx,ry,a[2][0],a[3][0]);
     }
     function updatePosition(ll,now) {
@@ -380,7 +416,9 @@ class CloudMap extends RunMap {
                 return;
             }
             RunMap.onUpdate(dc);
-            if (about) {label(dc,340,G.FONT_XTINY,space(),0x60f6d1);}
+            if (about) {
+                label(dc,340,G.FONT_XTINY,world==null ? space() : (world.count()<0 ? "No world cache" : "World "+world.count()),0x60f6d1);
+            }
             if (blank && session!=null && session.isRecording() && !about) {
                 dc.setColor(0x003a26,0x003a26);
                 dc.fillRectangle(0,0,dc.getWidth(),38*dc.getHeight()/390);
@@ -396,7 +434,7 @@ class CloudMap extends RunMap {
                 }
                 dc.setColor(0x061116,0x061116);
                 dc.fillRectangle(0,347*dc.getHeight()/390,dc.getWidth(),dc.getHeight());
-                label(dc,361,G.FONT_XTINY,warning()!=null ? warning() : blank ? "No history" : offline ? "Offline grid" : (roads ? "Map ready" : (tries>=6 ? "Grid only" : "Loading roads")),0x9caeb6);
+                label(dc,361,G.FONT_XTINY,world!=null && world.version!=null && !offline ? "History "+world.page : warning()!=null ? warning() : blank ? (localHistory ? "World offline" : "No history") : offline ? "Offline grid" : (roads ? "Map ready" : (tries>=6 ? "Grid only" : "Loading roads")),0x9caeb6);
             }
             return;
         }

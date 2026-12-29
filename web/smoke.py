@@ -1,5 +1,6 @@
 """Exercise a deployed instance using disposable accounts and synthetic coverage."""
 
+import base64
 import secrets, requests, struct
 from pathlib import Path
 
@@ -80,6 +81,9 @@ try:
     assert call(a, "kml", kml)["added"] == 1
     assert call(a, "kml", kml)["added"] == 0
     assert delivery()["expectedMini"] > delivery()["mini"]
+    compact = watch("pull", x=65536, y=65536, packed=True)
+    bits = base64.b64decode(compact["packed"])
+    assert len(bits) == 1170 and bits[12] == 2 and bits[1152] == 1
     # Minimal FIT activity with file_id and one timestamped record.
     data = bytes.fromhex(
         "40 00 00 0000 01 00 01 00 00 04 41 00 00 1400 03 fd 04 86 00 04 85 01 04 85 01"

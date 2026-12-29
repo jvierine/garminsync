@@ -87,10 +87,16 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
                 (x..x + 96).contains(&(a + 48)) && (y..y + 96).contains(&(b + 48))
             })
     });
-    let Some((x, y)) = pinned.or(live) else {
-        return Ok(Json(json!({"status":"gps"})).into_response());
+    let world = if s == "run" {
+        Some(world::count(c, u)?)
+    } else {
+        None
     };
-    let mut guide = json!({"status":"plan","x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
+    let Some((x, y)) = pinned.or(live) else {
+        return Ok(Json(json!({"status":"gps","world":world})).into_response());
+    };
+    let mut guide =
+        json!({"status":"plan","world":world,"x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
     if s != "run" {
         guide["terrain"] = json!(plan["terrain"].as_i64().unwrap_or(2));
         guide["spots"] = json!(spots(c, u, x, y, true)?);

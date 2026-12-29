@@ -17,6 +17,11 @@ if (sport === "run") {
   );
   guide.id = "guide";
   const openGuide = () => {
+    if (location.hash === "#kml") {
+      $("kml").open = true;
+      $("kml").scrollIntoView();
+      return;
+    }
     if (
       ["#phone", "#connect", "#download", "#guide", "#usb"].includes(
         location.hash,
@@ -62,7 +67,32 @@ if (sport === "run") {
     $("planState"),
     $("mapSize"),
   );
-  right.append(title, status, setup, $("testResult"), $("linkPanel"), areaBox);
+  const gps = document.createElement("button");
+  gps.textContent = "Follow watch GPS";
+  gps.onclick = async () => {
+    gps.disabled = true;
+    try {
+      await api("plan", { sport: "run", terrain: 0 });
+      arm(null);
+      choose(null);
+      $("planState").textContent =
+        "Auto GPS saved. Reopen Tile Run outdoors with Garmin Connect running.";
+      notify($("planState").textContent);
+      await delivery();
+    } finally {
+      gps.disabled = false;
+    }
+  };
+  gps.hidden = true;
+  right.append(
+    title,
+    status,
+    gps,
+    setup,
+    $("testResult"),
+    $("linkPanel"),
+    areaBox,
+  );
   left.append($("map"), $("legend"), $("fit").parentElement);
   desk.append(left, right);
   dashboard.prepend(totals, desk);
@@ -76,8 +106,9 @@ if (sport === "run") {
     if (!user || document.hidden) return;
     const seq = ++serial;
     try {
-      const { watches } = await api("delivery");
+      const { watches, total } = await api("delivery");
       if (seq !== serial) return;
+      gps.hidden = !watches.some((w) => w.fixed);
       const panel = document.createDocumentFragment();
       function line(label, value, style = "") {
         const row = document.createElement("div"),
@@ -125,6 +156,19 @@ if (sport === "run") {
               ? "Saved on Pikos"
               : "Waiting for GPS",
         );
+        if (w.world != null)
+          line(
+            "World history",
+            w.world < 0
+              ? "Not yet downloaded"
+              : w.world === total
+                ? total.toLocaleString() + " visits saved"
+                : w.world.toLocaleString() +
+                  " / " +
+                  total.toLocaleString() +
+                  " visits",
+            w.world === total ? "ok" : "",
+          );
         if (w.fixed || w.matches)
           line("Visited in this area", counts(w.expectedBig, w.expectedMini));
         line(

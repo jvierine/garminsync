@@ -309,6 +309,7 @@ $("savePlan").onclick = async () => {
     " with your phone connected to sync.";
 };
 window.planInit = async () => {
+  if (!alpine) providerStatus();
   if (initial) {
     if (alpine) {
       $("legend").hidden = true;
@@ -368,36 +369,59 @@ window.planInit = async () => {
 const callback = new URLSearchParams(location.search);
 if (callback.has("state") && (callback.has("code") || callback.has("error")))
   history.replaceState(null, "", location.pathname);
-if ($("strava"))
+if ($("strava")) {
   $("strava").onclick = async () => {
-    if (
-      confirm(
-        "Import up to 10 recent runs with GPS data from your last 100 activities? Only visited tiles are retained.",
-      )
-    ) {
-      const r = await api("strava-start");
-      location.assign(r.url);
-    }
+    const r = await api("strava-start");
+    location.assign(r.url);
   };
+  $("stravaStop").onclick = async () => {
+    if (
+      !confirm(
+        "Stop importing Strava runs? Your existing tiles will stay on Pikos.",
+      )
+    )
+      return;
+    await api("strava-disconnect");
+    $("stravaReport").textContent =
+      "Disconnected. To revoke access on Strava too, go to My Apps in Strava settings.";
+    await refresh();
+  };
+}
+function providerStatus() {
+  const link = user.stravaLink;
+  $("stravaStop").hidden = !link;
+  $("strava").hidden = !user.strava || (!!link && !link.error);
+  $("strava").textContent = link
+    ? "Reconnect with Strava"
+    : "Connect with Strava";
+  $("cloudInfo").textContent = !user.strava
+    ? "Direct connection is unavailable. Import an exported Strava activities folder below."
+    : !link
+      ? "Allow read access to sync GPS runs from your latest 100 activities and check every two hours for new runs. Only Me activities are excluded. Pikos saves an encrypted authorization, activity IDs and visited tiles. Disconnect here at any time."
+      : link.error ||
+        (link.synced
+          ? "Connected · " +
+            link.runs +
+            " runs · " +
+            link.added +
+            " new tiles · Last checked " +
+            new Date(link.synced * 1000).toLocaleString()
+          : "Connected · First import queued. Refresh in a minute to check progress.");
+}
 async function providerSetup() {
-  if (!user.strava) return;
-  $("strava").hidden = false;
-  $("cloudInfo").textContent =
-    "Strava imports up to 10 recent GPS runs per connection. Garmin cloud access requires developer approval.";
-  if (callback.has("state")) {
-    const args = Object.fromEntries(callback);
-    callback.delete("state");
-    $("report").textContent = "Reading Strava runs…";
-    try {
-      const r = await api("strava-import", args);
-      $("report").textContent = r.runs + " runs · " + r.added + " new cells";
-      await refresh(true);
-    } catch (err) {
-      $("report").textContent = err.message;
-    }
+  if (!callback.has("state")) return;
+  const args = Object.fromEntries(callback);
+  callback.delete("state");
+  $("stravaPanel").scrollIntoView();
+  $("stravaReport").textContent = "Connecting to Strava…";
+  try {
+    await api("strava-import", args);
+    $("stravaReport").textContent = "";
+    await refresh();
+  } catch (err) {
+    $("stravaReport").textContent = err.message;
   }
 }
-
 let estimateId = 0;
 async function estimateMap() {
   const id = ++estimateId,

@@ -261,6 +261,7 @@ def build(job, *, key, simulator=None, project=None):
                 (src / "Alpine.mc").write_text(alpine)
             (src / "TileRun.mc").write_text(base)
             (src / "Cloud.mc").write_text(cloud)
+            shutil.copy(HERE / "watch/World.mc",src)
         if simulator:
             simulator(src)
         if project:

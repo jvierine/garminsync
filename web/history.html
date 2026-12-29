@@ -1,3 +1,13 @@
+<article id="stravaPanel">
+  <strong>Strava</strong>
+  <button hidden id="strava">Connect with Strava</button>
+  <button hidden id="stravaStop">Disconnect Strava</button>
+  <p id="cloudInfo">
+    Direct connection is unavailable. Import an exported Strava activities
+    folder below.
+  </p>
+  <p id="stravaReport" role="status"></p>
+</article>
 <article>
   <small>HISTORY</small>
   <h3>Import coverage</h3>
@@ -21,11 +31,10 @@
       webkitdirectory
       multiple
   /></label>
-  <button hidden id="strava">Connect with Strava</button>
-  <p id="cloudInfo">
-    Choose GARMIN/ACTIVITY or the extracted Strava activities folder. Only FIT
-    and GPX files, including gzip versions, are sent for import. Cloud history
-    requires separate provider access.
+  <p><a href="#kml">How to download your Squadrats KML · screenshots</a></p>
+  <p>
+    For Strava, extract your archive and select the activities folder. FIT and
+    GPX files can be gzip compressed.
   </p>
   <p id="report" role="status"></p>
 </article>

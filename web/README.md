@@ -41,14 +41,20 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
 * The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits newly credited cells on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
 * If pairing is unavailable, START offline prepares a blank grid once GPS is available. Without usable history every tile begins unvisited. RUN · EST. denotes provisional counts. Credited cells queue across launches and merge on the next connected launch. Server totals deduplicate by cell and level. Pinned maps have fixed extents.
-* FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. There is no automatic cloud history pull.
+* FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. See the optional Strava connection below.
 * The browser displays OpenStreetMap with Leaflet. The optional Overpass worker builds shared regional vector pages and prioritizes nearby roads. The first request can take several minutes or fail in dense areas. The grid works without roads. Location history is sensitive and the service directory must remain private.
 
 ## Provider access
 
 The folder picker supports Garmin ACTIVITY files and extracted Strava activity folders, including .fit.gz and .gpx.gz. The browser decompresses each file before upload. Garmin Connect Mobile transports watch requests. Cloud history via the Garmin Activity API requires onboarding and is not active.
 
-The optional Strava OAuth importer uses an explicit one-time connection and reads up to ten recent runs from the latest 100 activities. Its callback is https://pikos.org/tilerun/ and its requested scope is activity:read. The button stays hidden without an approved client. Supply PIKOS_STRAVA_CLIENT_ID and PIKOS_STRAVA_CLIENT_SECRET in memory from a secret manager. Never store the secret in the repo, settings file or unit. The service does not persist Strava tokens or raw GPS streams. Tests cover point mapping. Live API verification requires provider access.
+Tile Run uses the watch GPS by default. The active 96 × 96 mini and 12 × 12 large grid uses 1,170 bytes. The worldwide cache groups visited tiles by parent into 12-byte records (address with separate large flag plus eight mini masks). The transport wraps packed bytes in base64. The watch stages up to 128 pages of 336 records in a second bank and switches only after completion. Coverage is append-only, so a change in count invalidates a snapshot. Roads are regional. See [KML screenshots](https://pikos.org/tilerun/#kml).
+
+### Strava
+
+Register Tile Run with callback domain pikos.org and redirect URL https://pikos.org/tilerun/. Link from the signed-in dashboard using activity:read. A worker checks the most recent 100 visible activities every two hours and processes unseen GPS runs in batches of ten, with a 30 minute delay between full batches. Use KML or export files for older coverage. This is a beta polling schedule, not a webhook. Check capacity and API quotas before expanding. Disconnect deletes the encrypted refresh grant and processed IDs. Existing tile coverage stays until account deletion. To withdraw the grant at Strava, use My Apps there.
+
+Supply a systemd LoadCredentialEncrypted entry named strava with JSON fields PIKOS_STRAVA_CLIENT_ID, PIKOS_STRAVA_CLIENT_SECRET and PIKOS_STRAVA_KEY (independent, stable 32 random bytes in base64). In-memory environment injection also works. Never put secrets in the repo, settings file or unit. Refresh grants are AES-GCM encrypted per account, using the account ID as associated data. Access tokens and tracks stay in memory.
 
 ## Build and deploy
 

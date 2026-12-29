@@ -1,6 +1,7 @@
 mod google;
 mod planner;
 mod strava;
+mod world;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
     body::Bytes,
@@ -164,6 +165,17 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
             return Ok(fail(400, "Invalid watch report"));
         }
         c.execute("INSERT OR REPLACE INTO watch_status(token,sport,model,state,capacity,used,remaining,ram,seen) VALUES(?,?,?,?,?,?,?,?,unixepoch())",params![t,sport,model,state,capacity,used,left,ram])?;
+        if sport == "run" {
+            if let Some(n) = v["worldCount"]
+                .as_i64()
+                .filter(|n| (-1..=500000).contains(n))
+            {
+                c.execute(
+                    "INSERT OR REPLACE INTO world_status VALUES(?,?)",
+                    params![t, n],
+                )?;
+            }
+        }
         if op == "report" && sport == "run" {
             // Old builds request roads only after committing both grids.
             // New builds also echo a per-transfer ID after local storage succeeds.
@@ -175,6 +187,9 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     }
     if op == "check" {
         return Ok(Json(json!({"status":"linked"})).into_response());
+    }
+    if op == "world" {
+        return Ok(Json(world::page(&c, u, v)?).into_response());
     }
     if op == "plan" {
         return planner::watch(&c, u, v);
@@ -228,14 +243,25 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     let [mini, big] = grids
         .each_ref()
         .map(|g| g.iter().flatten().filter(|&&cell| cell == b'1').count());
+
+    let receipt = secret()[..16].to_owned();
+    c.execute("INSERT OR REPLACE INTO deliveries(token,x,y,big,mini,receipt,roads) VALUES(?,?,?,?,?,?,'pending')",params![t,x,y,big,mini,receipt])?;
+    c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [t])?;
+    if v["packed"] == true {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let mut data = [0_u8; 1170];
+        for (i, &cell) in grids.iter().flatten().flatten().enumerate() {
+            if cell == b'1' {
+                data[i / 8] |= 1 << (i % 8);
+            }
+        }
+        return Ok(Json(json!({"status":"ok","x":x,"y":y,"packed":STANDARD.encode(data),"bigCount":big,"miniCount":mini,"receipt":receipt})).into_response());
+    }
     let [bits, large] = grids.map(|a| {
         a.into_iter()
             .map(|r| String::from_utf8(r).unwrap())
             .collect::<Vec<_>>()
     });
-    let receipt = secret()[..16].to_owned();
-    c.execute("INSERT OR REPLACE INTO deliveries(token,x,y,big,mini,receipt,roads) VALUES(?,?,?,?,?,?,'pending')",params![t,x,y,big,mini,receipt])?;
-    c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [t])?;
     Ok(Json(json!({"status":"ok","x":x,"y":y,"bits":bits,"large":large,"bigCount":big,"miniCount":mini,"receipt":receipt})).into_response())
 }
 fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
@@ -327,7 +353,9 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         return Ok(fail(401, "Sign in first"));
     };
     let result = match action {
-        "strava-start" | "strava-import" => return strava::handle(&mut c, u, &t, action, &v),
+        "strava-start" | "strava-import" | "strava-disconnect" => {
+            return strava::handle(&mut c, u, &t, action, &v)
+        }
         "logout" => {
             c.execute("DELETE FROM sessions WHERE token=?", [t])?;
             return Ok(cookie("", 0));
@@ -350,8 +378,9 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         }
         "delivery" => {
             let mut q = c.prepare(
-                "SELECT d.id,w.model,p.x,p.y,a.x,a.y,a.big,a.mini,a.received,a.roads
+                "SELECT d.id,w.model,p.x,p.y,a.x,a.y,a.big,a.mini,a.received,a.roads,h.visits
                 FROM devices d JOIN watch_status w USING(token)
+                LEFT JOIN world_status h USING(token)
                 LEFT JOIN deliveries a USING(token)
                 LEFT JOIN plans p ON p.uid=d.uid AND p.sport='run'
                 WHERE d.uid=? AND w.sport='run' ORDER BY w.seen DESC",
@@ -364,10 +393,10 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 let (big,mini):(i64,i64)=c.query_row(
                     "SELECT coalesce(sum(big),0),coalesce(sum(1-big),0) FROM cells WHERE uid=?1 AND x BETWEEN ?2 AND ?2+95 AND y BETWEEN ?3 AND ?3+95",
                     params![u,px.or(x),py.or(y)],|row|Ok((row.get(0)?,row.get(1)?)))?;
-                watches.push(json!({"id":n(0)?,"model":r.get::<_,String>(1)?,"fixed":px.is_some(),"matches":x.is_some()&&(px.is_none()||(px==x&&py==y)),
+                watches.push(json!({"world":n(10)?,"id":n(0)?,"model":r.get::<_,String>(1)?,"fixed":px.is_some(),"matches":x.is_some()&&(px.is_none()||(px==x&&py==y)),
                     "big":n(6)?,"mini":n(7)?,"received":n(8)?,"roads":r.get::<_,Option<String>>(9)?,"expectedBig":big,"expectedMini":mini}));
             }
-            json!({"watches":watches})
+            json!({"watches":watches,"total":world::count(&c,u)?})
         }
         "me" | "watch-status" => {
             let devices = c
@@ -393,7 +422,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 [u],
                 |r| r.get(0),
             )?;
-            json!({"name":name,"devices":devices,"cells":cells,"google":google,"strava":strava::enabled()})
+            json!({"name":name,"devices":devices,"cells":cells,"google":google,"strava":strava::enabled(),"stravaLink":strava::status(&c,u)?})
         }
         _ if import => {
             let Ok(keys) = worker(action, &data) else {
@@ -490,6 +519,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             "mountainrun"=>"Estimated slopes from Mapzen elevation. Hazard markers and route are fictional examples, unsuitable for navigation.",
             _=>"",
         })
+        .replace("<!--kml-->", if slug=="tilerun" {include_str!("../kml.html")} else {""})
         .replace("<!--setup-->", if slug=="tilerun" {include_str!("../setup.html")} else {""})
         .replace("@install", if slug=="tilerun" {"#phone"} else {"#download"})
         .replace("@watchName", title)
@@ -520,6 +550,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
 #[tokio::main]
 async fn main() -> Result<()> {
     initialize(&db()?)?;
+    strava::start();
     tokio::spawn(async {
         loop {
             let _ = db().and_then(|c| Ok(c.execute_batch(CLEANUP)?));
@@ -553,10 +584,12 @@ fn initialize(c: &Connection) -> Result<()> {
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
  CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS world_status(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE,visits INTEGER);
  CREATE TABLE IF NOT EXISTS deliveries(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE, x INTEGER,y INTEGER,big INTEGER,mini INTEGER,receipt TEXT,received INTEGER,roads TEXT);
  CREATE TABLE IF NOT EXISTS watch_status(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE,sport TEXT,model TEXT,state TEXT,capacity INTEGER,used INTEGER,remaining INTEGER,ram INTEGER,seen INTEGER);
  CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
 
+    c.execute_batch("CREATE INDEX IF NOT EXISTS cell_world ON cells(uid,(y/8)*16384+x/8)")?;
     c.execute_batch(google::SCHEMA)?;
     c.execute_batch(planner::SCHEMA)?;
     c.execute_batch(strava::SCHEMA)?;

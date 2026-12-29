@@ -1580,9 +1580,11 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "base64 0.22.1",
  "jsonwebtoken",
  "rand 0.8.8",
  "reqwest",
+ "ring",
  "rsa",
  "rusqlite",
  "serde_json",
