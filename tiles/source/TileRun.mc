@@ -145,21 +145,34 @@ class RunMap extends Ui.View {
             if (!outside) { findTargets(); }
     }
     function key(i,j) { return (atlas[0][area]+i).toString()+"/"+(atlas[1][area]+j).toString(); }
+    // Work in zoom-17 tile units. The local scale changes with latitude.
+    const MARGIN_METERS = 5.0;
+    function gap(pos, start, side, inset) {
+        if (pos < start+inset) { return start+inset-pos; }
+        if (pos > start+side-inset) { return pos-(start+side-inset); }
+        return 0;
+    }
     function visit() {
-        var i=x.toNumber(), j=y.toNumber();
+        if (meters<=0) { return; }
+        var i=x.toNumber(), j=y.toNumber(), inset=MARGIN_METERS/meters;
+        var a=i/8, b=j/8;
+        // A fix near an internal mini boundary can still confirm its parent.
+        var group="p"+key(a*8,b*8);
+        var newBig=large[area][b].substring(a,a+1).equals("0") &&
+            !fresh.hasKey(group) && gap(x,a*8,8,inset)==0 && gap(y,b*8,8,inset)==0;
         var k=key(i,j);
-        if (fresh.hasKey(k) || bits[area][j].substring(i,i+1).equals("1")) { return; }
-        fresh[k]=true;
-        if (cacheArea==area && cacheScale<=64 && canvas!=null) {
-            overviewDot(canvas.getDc(),cacheX+32,cacheY-38,cacheScale/8,i,j,true);
-        }
-        small++;
-        var group="p"+key((i/8)*8,(j/8)*8);
-        var newBig=large[area][j/8].substring(i/8,i/8+1).equals("0") && !fresh.hasKey(group);
+        var newMini=!fresh.hasKey(k) && bits[area][j].substring(i,i+1).equals("0") &&
+            gap(x,i,1,inset)==0 && gap(y,j,1,inset)==0;
         if (newBig) {
             fresh[group]=true; big++;
         }
-        alertTile(newBig);
+        if (newMini) {
+            fresh[k]=true; small++;
+            if (cacheArea==area && cacheScale<=64 && canvas!=null) {
+                overviewDot(canvas.getDc(),cacheX+32,cacheY-38,cacheScale/8,i,j,true);
+            }
+        }
+        if (newBig || newMini) { alertTile(newBig); }
     }
     function alertTile(newBig) {
         var pulses=[new Attention.VibeProfile(100,160)];
@@ -198,6 +211,7 @@ class RunMap extends Ui.View {
     // Search outward until no unseen cell can be closer than the best edge.
     function nearest(step,rows) {
         var u=x/step, v=y/step, a=u.toNumber(), b=v.toNumber();
+        var inset=meters>0 ? MARGIN_METERS/meters : 0.0;
         var best=20000.0, answer=null, n=rows.size();
         for (var r=0;r<n && (r==0 || (r-1)*(r-1)<=best);r++) {
             for (var j=b-r;j<=b+r;j++) {
@@ -206,8 +220,8 @@ class RunMap extends Ui.View {
                 for (var i=a-r;i<=a+r;i+=inc) {
                     if (i<0 || i>=n || rows[j].substring(i,i+1).equals("1")) { continue; }
                     if (fresh.hasKey(step==1 ? key(i,j) : "p"+key(i*8,j*8))) { continue; }
-                    var dx=u<i ? i-u : (u>i+1 ? u-i-1 : 0);
-                    var dy=v<j ? j-v : (v>j+1 ? v-j-1 : 0);
+                    var dx=gap(x,i*step,step,inset)/step;
+                    var dy=gap(y,j*step,step,inset)/step;
                     var d=dx*dx+dy*dy;
                     if (d<best) {
                         best=d;
@@ -431,7 +445,7 @@ class RunMap extends Ui.View {
         var state=good ? "READY" : "GPS";
         var bg=0x102433, fg=0x96d9ff, ink=G.COLOR_WHITE;
         var status=good ? "START to run" : "Waiting for GPS";
-        var footer=good && !outside && mini!=null ? "Mini "+(mini[2]*meters+0.5).toNumber()+" m" : "";
+        var footer=good && !outside && mini!=null ? "Mini "+Math.ceil(mini[2]*meters).toNumber()+" m" : "";
         if (session!=null) {
             var m=Activity.getActivityInfo().elapsedDistance;
             if (m!=null) { savedKm=m/1000.0; }

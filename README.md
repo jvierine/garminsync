@@ -99,7 +99,10 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
   around you. BACK restores auto zoom and switches targets during a run. Hold UP for the map legend.
 - A yellow square marks the nearest missing Squadratinho. Mini gives straight-line
-  distance in metres to its boundary within the active map. It does not account
+  distance in metres to a point at least 5 m inside every edge, rounded up.
+  Both tile sizes use this margin independently for live counts and alerts.
+  A corner approach must clear both edges. The margin reduces false positives
+  from GPS drift but cannot guarantee credit on Squadrats.com. Distance does not account
   for terrain, private land, fences or waterways. Yellow dots mark missing
   Squadratinhos in the vector overview. Green dots mark new hits. Counters are new
   Squadrats / new Squadratinhos in this recording.
