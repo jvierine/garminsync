@@ -2,6 +2,34 @@
 
 [Tile Run](https://pikos.org/tilerun/#phone) offers watch downloads, account sync and a private coverage map. See the [web service guide](web/README.md).
 
+## Skimo and Mountain Run
+
+| [Skimo](https://pikos.org/skimo/) | [Mountain Run](https://pikos.org/mountainrun/) |
+|:---:|:---:|
+| [<img src="docs/skimo.jpg" width="275" alt="Skimo showing contours, NVE runout, ascent rate and five-minute peak speed">](docs/skimo.jpg) | [<img src="web/assets/mountainrun/map.jpg" width="275" alt="Mountain Run showing a trail route, slope shading, ascent rate and current speed">](web/assets/mountainrun/map.jpg) |
+| Backcountry skiing · [Download SKIMO.PRG](https://pikos.org/skimo/#download) | Trail running · [Download MTNRUN.PRG](https://pikos.org/mountainrun/#download) |
+
+These screenshots come from the [Forerunner 165 simulator](web/simulator.py).
+The routes, readings and hazard markers are simulated. Click a screenshot to see it full size.
+
+Both Garmin Connect IQ apps share the [map and activity code](web/watch/Alpine.mc),
+[phone sync](web/watch/Cloud.mc) and [GPS recording logic](tiles/source/TileRun.mc).
+The [build script](web/build.py) selects the sport, app ID and supported watch models.
+To add a watch, start with `MODELS` and check the [touch controls](web/watch/Touch.mc).
+
+To build both apps for a Forerunner 165 with the Garmin SDK and signing key configured,
+run the following from the repository root.
+
+```sh
+cd web
+PRODUCTS=ski,mountain python build.py fr165
+```
+
+See the [map planner and terrain guide](web/README.md#catalog-and-map-planner)
+for GPX routes, slope layers and offline maps.
+
+## Linux USB backup
+
 A Linux desktop user service for a Garmin watch. Plug it in with a data cable
 and wait for the backup completion notification. The watch can stay configured
 for Garmin USB mode. No Garmin Connect account is involved.
