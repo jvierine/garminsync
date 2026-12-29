@@ -31,7 +31,7 @@ if (alpine) {
   steps[0].querySelector("strong").textContent = binary + ".PRG";
   steps[1].querySelector("strong").textContent = product;
   steps[2].textContent =
-    "Save your map and reopen the watch app with the phone connected. Check the layer and route before leaving coverage. Activities save to Garmin.";
+    "Save your map and reopen the watch app with the phone connected. Check the layer and route before leaving coverage. Pause to see distance, total ascent and peak speed. Save to Garmin.";
 }
 let area = null,
   box,
@@ -161,7 +161,7 @@ async function preview() {
   $("terrainLegend").hidden = !terrain;
   $("terrainLegend").textContent =
     terrain === 1
-      ? "NVE · Yellow through dark red shows progressively steeper slopes. Blue shows modelled avalanche runout. Coverage is limited to mapped parts of Norway."
+      ? "NVE · Yellow ≥30°, amber ≥35°, orange ≥40°, red ≥45°, dark red ≥50°. Blue shows modelled avalanche runout. Coverage is limited to mapped parts of Norway."
       : "Estimated slope · Yellow ≥25°, amber ≥30°, orange ≥35°, red ≥40°, dark red ≥45°. Derived from Mapzen elevation at zoom 12. Sampling is about 38 m × cosine of latitude. Source detail varies. No runout layer.";
   if (!terrain) return;
   if (!area) {

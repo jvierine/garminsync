@@ -49,10 +49,10 @@ class CloudMap extends RunMap {
         if (scan<144) { timer.start(method(:measure),75,false); }
         else { sync(); }
     }
-    function remaining() { return PROFILE_LIMIT-used-131072-queue.size()*16; }
+    function storageLeft() { return PROFILE_LIMIT-used-131072-queue.size()*16; }
     function cache(key,entry) {
         var diff=entry[entry.size()-1].length()-payload(key);
-        if (diff>0 && diff>remaining()) { full=true;return false; }
+        if (diff>0 && diff>storageLeft()) { full=true;return false; }
         Store.setValue(key,entry);
         used+=diff;
         return true;
@@ -63,7 +63,7 @@ class CloudMap extends RunMap {
         return null;
     }
     function space() {
-        return full ? "Storage full" : "~"+(remaining()/1048576.0).format("%.1f")+" MiB left";
+        return full ? "Storage full" : "~"+(storageLeft()/1048576.0).format("%.1f")+" MiB left";
     }
     function report() {
         if (token!=null && code==null && !busy && !offline) {send("report",{});}
@@ -117,7 +117,7 @@ class CloudMap extends RunMap {
             if (reporting || op.equals("plan") || op.equals("check")) {
                 args["report"]={"sport"=>sport,"model"=>"PROFILE_NAME","capacity"=>PROFILE_LIMIT,
                     "used"=>used,"ram"=>System.getSystemStats().freeMemory,
-                    "left"=>remaining()>0 ? remaining() : 0,
+                    "left"=>storageLeft()>0 ? storageLeft() : 0,
                     "state"=>full ? "full" : (warning()!=null ? "partial" :
                         (ready && roads && (terrain==0 || terrainReady) && !blank ? "cached" : "pending"))};
             }

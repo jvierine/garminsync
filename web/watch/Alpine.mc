@@ -8,7 +8,7 @@ using Toybox.StringUtil as Codec;
 using Toybox.Lang;
 
 class Alpine extends CloudMap {
-    var stats=true,up=0,down=0,rate=null,speed=null,alt=null,readings=[];
+    var stats=true,up=0,down=0,rate=null,speed=null,peak=null,alt=null,readings=[];
     var shade=null,shadePos=0,shadeIndex=0;
     var colors=[0,0xffe600,0xffa000,0xff6000,0xfa2828,0x941b32,0x1e609c,0x358de8,0x82adde];
     function initialize() { CloudMap.initialize(); level=4; }
@@ -23,20 +23,23 @@ class Alpine extends CloudMap {
         if (level<2) { level=2; }
     }
     function toggle() {
+        if (session!=null && session.isRecording()) { totals(Activity.getActivityInfo()); }
         readings=[]; rate=null; speed=null;
         CloudMap.toggle();
     }
     function finish() {
-        if (session!=null) { RunMap.finish(); }
+        if (session!=null) {
+            if (session.isRecording()) { totals(Activity.getActivityInfo()); }
+            RunMap.finish();
+        }
     }
     function updatePosition(ll,now) {
         CloudMap.updatePosition(ll,now);
         var a=Activity.getActivityInfo();
         alt=a.altitude;
         if (session==null || !session.isRecording()) { return; }
-        if (a.totalAscent!=null) { up=a.totalAscent.toNumber(); }
-        if (a.totalDescent!=null) { down=a.totalDescent.toNumber(); }
-        if (a.elapsedDistance!=null) { savedKm=a.elapsedDistance/1000.0; }
+        totals(a);
+        speed=a.currentSpeed;
         if (alt==null) { readings=[]; rate=null; return; }
         readings.add([now,alt]);
         while (readings.size()>1 && (now-readings[0][0]>30000 || now<readings[0][0])) {
@@ -44,7 +47,47 @@ class Alpine extends CloudMap {
         }
         var dt=now-readings[0][0];
         rate=dt>=5000 ? ((alt-readings[0][1])*3600000.0/dt).toNumber() : null;
-        speed=a.currentSpeed;
+    }
+    // Snapshot before stopping. The activity object may reset on save.
+    function totals(a) {
+        if (a.totalAscent!=null) { up=a.totalAscent.toNumber(); }
+        if (a.totalDescent!=null) { down=a.totalDescent.toNumber(); }
+        if (a.elapsedDistance!=null) { savedKm=a.elapsedDistance/1000.0; }
+        if (a.maxSpeed!=null && (peak==null || a.maxSpeed>peak)) {peak=a.maxSpeed;}
+        if (good && a.currentSpeed!=null && (peak==null || a.currentSpeed>peak)) {peak=a.currentSpeed;}
+    }
+    // Read the same 64 x 64 raster cell that the position marker covers.
+    var lastCell=-1,lastClass=0;
+    function terrainClass() {
+        var gx=(x*8).toNumber(),gy=(y*8).toNumber();
+        var cell=gy*768+gx;
+        if (cell==lastCell) {return lastClass;}
+        var e=Store.getValue("h"+(gy/64*12+gx/64)) as Lang.Array or Null;
+        var value=0;
+        if (e!=null && e[0].equals(layerTag)) {
+            var dataRow=Codec.convertEncodedString(e[1],{:fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,:toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY}) as Lang.ByteArray;
+            var offset=(gy%64)*64+gx%64;
+            for (var i=0;i<dataRow.size();i++) {
+                offset-=dataRow[i]%16+1;
+                if (offset<0) {value=dataRow[i]/16;break;}
+            }
+        }
+        lastCell=cell;lastClass=value;
+        return value;
+    }
+    function install(a,b,rows,parents) {
+        lastCell=-1;
+        CloudMap.install(a,b,rows,parents);
+    }
+    function terrainText() {
+        if (terrain==0) {return "No terrain";}
+        if (!terrainReady) {return layerTries>=8 ? "No terrain" : "Loading terrain";}
+        if (!good || outside) {return terrain==1 ? "NVE / runout" : "DEM slope";}
+        var band=terrainClass();
+        if (band>=6) {return "NVE runout";}
+        if (band==0) {return terrain==1 ? "NVE unshaded" : "DEM <25°";}
+        var low=(terrain==1 ? 30 : 25)+(band-1)*5;
+        return (terrain==1 ? "NVE " : "DEM ")+low+(band==5 ? "°+" : "-"+(low+5)+"°");
     }
     // Render the encoded terrain a few rows at a time inside the map cache.
     function hasLayer(){return terrainReady && terrain!=0;}
@@ -113,23 +156,29 @@ class Alpine extends CloudMap {
             return;
         }
         label(dc,42,G.FONT_XTINY,title,active || saved ? 0x53ffb2 : 0xffc338);
-        var layer=terrain==0 ? "No terrain" : (!terrainReady ? (layerTries>=8 ? "No terrain" : "Loading terrain") : (terrain==1 ? "NVE / runout" : "DEM slope"));
-        if (offline) { layer="Cached "+layer; }
-        if (stats || saved) {
+        var layer=terrainText();
+        var stopped=saved || (session!=null && !active);
+        if (stopped) {
+            label(dc,91,G.FONT_MEDIUM,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
+            label(dc,150,G.FONT_SMALL,"Climb +"+up+" m",0x71efcd);
+            label(dc,201,G.FONT_SMALL,"Descent "+down+" m",0x9fd1ef);
+            label(dc,254,G.FONT_XTINY,"PEAK SPEED",0xffc338);
+            label(dc,296,G.FONT_SMALL,(peak==null ? "--" : (peak*3.6).format("%.1f"))+" km/h",G.COLOR_WHITE);
+        } else if (stats) {
             label(dc,88,G.FONT_MEDIUM,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
-            label(dc,139,G.FONT_SMALL,"+"+up+" m   -"+down+" m",0x71efcd);
-            label(dc,187,G.FONT_SMALL,good && rate!=null && active ? (rate>0 ? "+" : "")+rate+" m/h" : (alt==null ? "-- m" : alt.toNumber()+" m"),G.COLOR_WHITE);
-            var valid=active && good && rate!=null && rate<0 && speed!=null;
-            label(dc,232,G.FONT_XTINY,valid ? (speed/1000.0).format("%.4f")+" km/s" : "Descent -- km/s",0xffc338);
-            label(dc,268,G.FONT_XTINY,valid ? (speed*3.6).format("%.1f")+" km/h" : layer,0x9fd1ef);
+            label(dc,138,G.FONT_SMALL,"+"+up+" m   -"+down+" m",0x71efcd);
+            label(dc,185,G.FONT_SMALL,(active && good && speed!=null ? (speed*3.6).format("%.1f") : "--")+" km/h",0xffc338);
+            label(dc,230,G.FONT_XTINY,good && rate!=null && active ? (rate>0 ? "+" : "")+rate+" m/h" : (alt==null ? "-- m" : alt.toNumber()+" m"),G.COLOR_WHITE);
+            label(dc,268,G.FONT_XTINY,layer,0x9fd1ef);
         } else {
             dc.setClip(0,dc.getHeight()*65/390,dc.getWidth(),dc.getHeight()*220/390);
             if (!outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
             dc.clearClip();
             label(dc,302,G.FONT_XTINY,layer,0xffc338);
+            if (active) {label(dc,344,G.FONT_XTINY,(good && speed!=null ? (speed*3.6).format("%.1f") : "--")+" km/h",G.COLOR_WHITE);return;}
         }
         if (!saved && warning()!=null && session==null) {label(dc,344,G.FONT_XTINY,warning(),0xffbc43);return;}
-        if (stats && !saved) { label(dc,305,G.FONT_XTINY,roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }
+        if (stats && !stopped) { label(dc,305,G.FONT_XTINY,warning()!=null ? warning() : offline ? "Offline" : roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }
         var tip=saved ? "BACK exits" : (active ? "BACK page" : (session!=null ? "BACK saves" : (good ? (outside ? "Outside map" : "START") : "GPS")));
         if (saveFailed || startFailed) { tip="Retry"; }
         label(dc,344,G.FONT_XTINY,tip,G.COLOR_WHITE);

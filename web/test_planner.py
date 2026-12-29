@@ -73,7 +73,23 @@ def test():
 if __name__ == "__main__":
     test()
     for path in ("garmin", "skimo", "mountainrun", "tilerun"):
-        assert requests.get("https://pikos.org/" + path, timeout=10).status_code == 200
+        page = requests.get("https://pikos.org/" + path, timeout=10)
+        assert page.status_code == 200
+        if path == "garmin":
+            continue
+        assert "<video" in page.text and "<canvas" not in page.text
+        for name in ("replay.mp4", "pair.jpg", "ready.jpg", "map.jpg", "saved.jpg"):
+            asset = f"assets/{path}/{name}"
+            assert f"/tilerun/{asset}" in page.text
+            local = Path(__file__).parent / asset
+            assert requests.get(base + asset, timeout=20).content == local.read_bytes()
+        part = requests.get(
+            base + f"assets/{path}/replay.mp4",
+            headers={"Range": "bytes=0-31"},
+            timeout=10,
+        )
+        assert part.status_code == 206 and part.headers["Content-Type"] == "video/mp4"
+        assert part.content[4:8] == b"ftyp"
     for file in Path(__file__).parent.glob("downloads/*/*.PRG"):
         assert (
             requests.get(

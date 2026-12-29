@@ -74,9 +74,13 @@ for variant, original, filename in [
     PRODUCTS[variant] = (name, filename, entry, kind, app_id)
 
 
-def build(job):
+def build(job, *, key, simulator=None):
     product, model = job
     title, binary, entry, kind, uuid = PRODUCTS[product]
+    if simulator:
+        # Keep scripted sensor inputs, mock storage and binaries isolated.
+        assert product in ("run", "ski", "mountain") and model == "fr165"
+        uuid = "cafecafe" + uuid[8:]
     width = MODELS[model]
     touch = not model.startswith("fr")
     with tempfile.TemporaryDirectory() as tmp:
@@ -132,7 +136,9 @@ def build(job):
         cloud = (HERE / "watch/Cloud.mc").read_text()
         profile = Path.home() / ".Garmin/ConnectIQ/Devices" / model / "simulator.json"
         capacity = json.loads(profile.read_text())["appStorageCapacity"]
-        cloud = cloud.replace("PROFILE_LIMIT", str(capacity)).replace("PROFILE_NAME", model)
+        cloud = cloud.replace("PROFILE_LIMIT", str(capacity)).replace(
+            "PROFILE_NAME", model
+        )
         base = (TILES / "source/TileRun.mc").read_text()
         if touch:
             (src / "Touch.mc").write_text(
@@ -240,6 +246,8 @@ def build(job):
                 (src / "Alpine.mc").write_text(alpine)
             (src / "TileRun.mc").write_text(base)
             (src / "Cloud.mc").write_text(cloud)
+        if simulator:
+            simulator(src)
         fd = os.memfd_create("sign")
         try:
             os.write(fd, key)
@@ -266,7 +274,9 @@ def build(job):
             )
         finally:
             os.close(fd)
-        dest = HERE / "downloads" / model
+        dest = (
+            STATE / "simulator-captures" if simulator else HERE / "downloads"
+        ) / model
         dest.mkdir(exist_ok=True, parents=True)
         shutil.copy(out / "TRSYNC.PRG", dest / (binary + ".PRG"))
 
@@ -276,7 +286,7 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(3) as pool:
         list(
             pool.map(
-                build,
+                lambda job: build(job, key=key),
                 [
                     (p, m)
                     for p in os.environ.get("PRODUCTS", ",".join(PRODUCTS)).split(",")

@@ -428,7 +428,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
         .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
         .unwrap_or_default();
     let (slug,title,tag,description)=match uri.path().trim_matches('/') {
-        "skimo"=>("skimo","Skimo","Ski touring","Follow a GPX route, check slope shading and track vertical metres on the climb and speed on the descent."),
+        "skimo"=>("skimo","Skimo","Ski touring","See live speed, vertical gain and slope bands. Check reported hazards and Norwegian avalanche runout zones. Pause to see your peak speed."),
         "mountainrun"=>("mountainrun","Mountain Run","Trail running","Take your route onto the trail. See the next turn, your total ascent and how fast you’re climbing."),
         "garmin"=>("garmin","Garmin accessories","",""),
         _=>("tilerun","Tile Run","GPS running","Find the nearest unvisited tile. Follow the yellow square and watch your coverage grow with each run."),
@@ -439,6 +439,13 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
         include_str!("../index.html")
     };
     let html = page
+        .replace("@mapHint", if slug=="tilerun" {"Switch between red large tiles and yellow minis."} else {"Check the route, slope shading and hazard markers."})
+        .replace("@savedHint", if slug=="tilerun" {"Check your new tiles and sync status."} else {"Review distance, total climb, descent and peak speed."})
+        .replace("@demoNote", match slug {
+            "skimo"=>"NVE slope and runout layer. Blue shows modelled runout. Hazard markers and route are fictional examples, unsuitable for navigation.",
+            "mountainrun"=>"Estimated slopes from Mapzen elevation. Hazard markers and route are fictional examples, unsuitable for navigation.",
+            _=>"",
+        })
         .replace("@slug", slug)
         .replace("@title", title)
         .replace("@tag", tag)

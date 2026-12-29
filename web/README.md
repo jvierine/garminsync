@@ -12,9 +12,9 @@ Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create
 * [Skimo](https://pikos.org/skimo) records alpine skiing with the backcountry subtype.
 * [Mountain Run](https://pikos.org/mountainrun) records trail running.
 
-Each sport has a standalone landing page with an animated sample and Google or local sign-in. Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
+Each sport has a standalone landing page with a video captured in Garmin’s Forerunner 165 simulator and Google or local sign-in. Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
 
-Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and downhill ground speed in km/s and km/h. BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use tap below and vertical swipes. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
+Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and live speed in km/h on both the map and the statistics page. Pausing from either page shows distance, total climb, descent and peak speed in km/h. The same totals remain visible after saving. BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use tap below and vertical swipes. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
 
 ### Terrain and reporting
 
@@ -66,3 +66,9 @@ Create a hosted [Stripe payment link](https://docs.stripe.com/payment-links/crea
 Open the updated watch app with Garmin Connect connected, then refresh the sport page. Manage watches shows the latest report for each linked installation. Legacy links have no sport or storage details until updated.
 
 The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
+
+### Simulator captures
+
+The three MP4s and setup screenshots in `assets/{skimo,mountainrun,tilerun}` show the Connect IQ simulator with sample positions, activity readings, coverage, pairing and sync responses. Watch rendering, terrain decoding, tile counting, button handling and activity recording run in Monkey C. The maps use OpenStreetMap vectors, NVE runout and slope data for Skimo, and Mapzen elevations for Mountain Run. The sample route and hazard markers are fictional. Footage is cropped to the simulator case and sped up 2.5×. No personal track or active pairing code is included.
+
+Run `python web/simulator.py run`, `python web/simulator.py ski` or `python web/simulator.py mountain` in the build environment. The resulting FR165 PRG goes to `~/.local/share/garminsync/tiles/simulator-captures/fr165/` with a separate app ID. Launch it with the SDK’s monkeydo command and record the simulator window with pointer capture disabled. The driver starts at the pairing screen and exercises START, BACK, pause and save. Only the standard build writes sideload downloads.

@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=10" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=11" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/app.js?v=10"></script>
-    <script defer src="/tilerun/assets/planner.js?v=10"></script>
-    <script defer src="/tilerun/assets/demo.js?v=10"></script>
+    <script defer src="/tilerun/assets/app.js?v=11"></script>
+    <script defer src="/tilerun/assets/planner.js?v=11"></script>
+    <script defer src="/tilerun/assets/demo.js?v=11"></script>
   </head>
   <body class="@slug">
     <header>
@@ -28,14 +28,24 @@
             <a class="button primary" href="#download">Install on Garmin ↓</a
             ><button id="join">Sign in with Google</button>
           </div>
+          <span class="demo-note"
+            >Forerunner 165 simulator · Sample activity</span
+          >
         </div>
         <div class="preview">
-          <canvas
-            width="800"
-            height="880"
-            aria-label="@title simulated activity on a watch"
-          ></canvas
-          ><button id="play">Pause demo</button>
+          <video
+            id="replay"
+            width="568"
+            height="840"
+            muted
+            loop
+            playsinline
+            preload="metadata"
+            poster="/tilerun/assets/@slug/map.jpg"
+            src="/tilerun/assets/@slug/replay.mp4"
+            aria-label="@title running in the Garmin Forerunner 165 simulator"
+          ></video>
+          <button id="play" type="button">Play demo</button>
         </div>
       </section>
       <section id="dashboard" hidden>
@@ -188,7 +198,7 @@
             >
             <p id="controls"></p>
           </div>
-          <ol>
+          <ol class="instructions">
             <li>
               Connect the matching watch by USB. Copy
               <strong>TRSYNC.PRG</strong> into <strong>GARMIN/APPS</strong> and
@@ -205,6 +215,45 @@
             </li>
           </ol>
         </div>
+        <div class="screens">
+          <a href="/tilerun/assets/@slug/pair.jpg"
+            ><img
+              loading="lazy"
+              src="/tilerun/assets/@slug/pair.jpg"
+              alt="@title pairing code example"
+            /><strong>Link watch</strong
+            ><span>Enter the code shown by your watch on this page.</span></a
+          >
+          <a href="/tilerun/assets/@slug/ready.jpg"
+            ><img
+              loading="lazy"
+              src="/tilerun/assets/@slug/ready.jpg"
+              alt="@title ready screen"
+            /><strong>Ready</strong
+            ><span>Check GPS and map status before starting.</span></a
+          >
+          <a href="/tilerun/assets/@slug/map.jpg"
+            ><img
+              loading="lazy"
+              src="/tilerun/assets/@slug/map.jpg"
+              alt="@title map while recording"
+            /><strong>Recording</strong><span>@mapHint</span></a
+          >
+          <a href="/tilerun/assets/@slug/saved.jpg"
+            ><img
+              loading="lazy"
+              src="/tilerun/assets/@slug/saved.jpg"
+              alt="@title saved activity"
+            /><strong>Saved</strong><span>@savedHint</span></a
+          >
+        </div>
+        <p class="provenance">
+          Garmin Connect IQ simulator · Forerunner 165 · Sample activity and
+          pairing code. @demoNote Map ©
+          <a href="https://www.openstreetmap.org/copyright"
+            >OpenStreetMap contributors</a
+          >.
+        </p>
       </section>
       <!--coverage-->
       <details>
