@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=11" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=12" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/app.js?v=11"></script>
-    <script defer src="/tilerun/assets/planner.js?v=11"></script>
-    <script defer src="/tilerun/assets/demo.js?v=11"></script>
+    <script defer src="/tilerun/assets/app.js?v=12"></script>
+    <script defer src="/tilerun/assets/planner.js?v=12"></script>
+    <script defer src="/tilerun/assets/demo.js?v=12"></script>
   </head>
   <body class="@slug">
     <header>
@@ -136,17 +136,25 @@
             </article>
             <article>
               <small>COMMUNITY / UNVERIFIED</small>
-              <h3>Danger spots</h3>
+              <h3>
+                <img
+                  src="/tilerun/assets/hazard.svg"
+                  width="26"
+                  height="26"
+                  alt=""
+                />
+                Danger spots
+              </h3>
               <p>
-                Tap a pink marker to confirm or dispute it. Reports are shared
-                with signed-in users for 30 days. Up to 100 recent spots per
-                area.
+                Tap a yellow warning triangle to confirm or dispute it. Reports
+                are shared with signed-in users for 30 days. Up to 100 recent
+                spots per area.
               </p>
               <select id="kind" aria-label="Danger type">
-                <option value="1">C · Cornice</option>
-                <option value="2">V · Crevasse</option>
-                <option value="3">R · Rockfall</option>
-                <option value="4">! · Other hazard</option>
+                <option value="1">Cornice</option>
+                <option value="2">Crevasse</option>
+                <option value="3">Rockfall</option>
+                <option value="4">Other hazard</option>
               </select>
               <button id="reportSpot">Mark on map</button>
               <p id="spotState"></p>

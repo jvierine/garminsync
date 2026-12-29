@@ -11,11 +11,13 @@ class Alpine extends CloudMap {
     var stats=true,up=0,down=0,rate=null,speed=null,peak=null,alt=null,readings=[];
     var shade=null,shadePos=0,shadeIndex=0;
     var colors=[0,0xffe600,0xffa000,0xff6000,0xfa2828,0x941b32,0x1e609c,0x358de8,0x82adde];
-    function initialize() { CloudMap.initialize(); level=4; }
+    function initialize() { CloudMap.initialize(); level=4; stats=sport.equals("mountain"); }
     function findTargets() {}
     function visit() {}
     function overviewTile(dc,ox,oy,s,pos) {}
-    function switchPage() { stats=!stats; Ui.requestUpdate(); }
+    function switchPage() {
+        if (sport.equals("mountain")) { stats=!stats; Ui.requestUpdate(); }
+    }
     function zoom(dir) {
         if (dir==0) { switchPage(); return; }
         stats=false;
@@ -113,6 +115,17 @@ class Alpine extends CloudMap {
         if (shadeIndex<shade.size()) { return false; }
         shade=null; return true;
     }
+    function hazard(dc,px,py) {
+        // Draw the sign independently of the watch's font and Unicode support.
+        var ink=0x101417, yellow=0xffdf00;
+        dc.setColor(ink,G.COLOR_TRANSPARENT);
+        dc.fillPolygon([[px,py-20],[px+20,py+15],[px-20,py+15]]);
+        dc.setColor(yellow,G.COLOR_TRANSPARENT);
+        dc.fillPolygon([[px,py-14],[px+15,py+12],[px-15,py+12]]);
+        dc.setColor(ink,G.COLOR_TRANSPARENT);
+        dc.fillRectangle(px-2,py-5,5,9);
+        dc.fillCircle(px,py+8,2);
+    }
     function map(dc) {
         var span=levels[level], s=span/8;
         var ox=dc.getWidth()/2-(x*s).toNumber(),oy=dc.getHeight()/2-(y*s).toNumber();
@@ -133,9 +146,7 @@ class Alpine extends CloudMap {
             for (k=0;k<spots.size();k++) {
                 a=spots[k]; var px=ox+a[0]*s/256,py=oy+a[1]*s/256;
                 if (px<0 || py<0 || px>dc.getWidth() || py>dc.getHeight()) { continue; }
-                dc.setColor(0x250622,G.COLOR_TRANSPARENT);dc.fillCircle(px,py,14);
-                dc.setColor(0xff72d1,G.COLOR_TRANSPARENT);
-                dc.drawText(px,py,G.FONT_XTINY,a[3] ? "?" : ["!","C","V","R","!"][a[2]],G.TEXT_JUSTIFY_CENTER|G.TEXT_JUSTIFY_VCENTER);
+                hazard(dc,px,py);
             }
         }
         if (good) { marker(dc,dc.getWidth()/2,dc.getHeight()/2); }
@@ -149,13 +160,14 @@ class Alpine extends CloudMap {
             label(dc,70,G.FONT_SMALL,"Terrain",0x6fffd0);
             label(dc,119,G.FONT_XTINY,"NVE / Mapzen DEM",G.COLOR_WHITE);
             label(dc,160,G.FONT_XTINY,"© OpenStreetMap",G.COLOR_WHITE);
-            label(dc,202,G.FONT_XTINY,"C cornice  V crevasse",0xff72d1);
-            label(dc,242,G.FONT_XTINY,"R rockfall  ? disputed",0xff72d1);
+            label(dc,202,G.FONT_XTINY,"! Reported hazard",0xffdf00);
+            label(dc,242,G.FONT_XTINY,"Check details online",0xffdf00);
             label(dc,284,G.FONT_XTINY,"No safety rating",0xffbc43);
             label(dc,326,G.FONT_XTINY,space(),G.COLOR_WHITE);
             return;
         }
-        label(dc,42,G.FONT_XTINY,title,active || saved ? 0x53ffb2 : 0xffc338);
+        var rateText=good && active && rate!=null ? (rate>0 ? "+" : "")+rate+" m/h" : null;
+        label(dc,active && !stats ? 29 : 42,G.FONT_XTINY,title,active || saved ? 0x53ffb2 : 0xffc338);
         var layer=terrainText();
         var stopped=saved || (session!=null && !active);
         if (stopped) {
@@ -168,11 +180,16 @@ class Alpine extends CloudMap {
             label(dc,88,G.FONT_MEDIUM,savedKm.format("%.2f")+" km",G.COLOR_WHITE);
             label(dc,138,G.FONT_SMALL,"+"+up+" m   -"+down+" m",0x71efcd);
             label(dc,185,G.FONT_SMALL,(active && good && speed!=null ? (speed*3.6).format("%.1f") : "--")+" km/h",0xffc338);
-            label(dc,230,G.FONT_XTINY,good && rate!=null && active ? (rate>0 ? "+" : "")+rate+" m/h" : (alt==null ? "-- m" : alt.toNumber()+" m"),G.COLOR_WHITE);
+            label(dc,230,G.FONT_XTINY,rateText!=null ? rateText : (alt==null ? "-- m" : alt.toNumber()+" m"),G.COLOR_WHITE);
             label(dc,268,G.FONT_XTINY,layer,0x9fd1ef);
         } else {
-            dc.setClip(0,dc.getHeight()*65/390,dc.getWidth(),dc.getHeight()*220/390);
-            if (!outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
+            var top=active ? 82 : 65;
+            if (active) {
+                var color=rateText==null || rate==0 ? G.COLOR_WHITE : (rate>0 ? 0x71efcd : 0x9fd1ef);
+                label(dc,61,G.FONT_XTINY,rateText==null ? "-- m/h" : rateText,color);
+            }
+            dc.setClip(0,dc.getHeight()*top/390,dc.getWidth(),dc.getHeight()*(285-top)/390);
+            if (good && !outside) { map(dc); } else { label(dc,179,G.FONT_SMALL,good ? "Outside map" : "Waiting for GPS",G.COLOR_WHITE); }
             dc.clearClip();
             label(dc,302,G.FONT_XTINY,layer,0xffc338);
             if (active) {label(dc,344,G.FONT_XTINY,(good && speed!=null ? (speed*3.6).format("%.1f") : "--")+" km/h",G.COLOR_WHITE);return;}

@@ -439,7 +439,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
         include_str!("../index.html")
     };
     let html = page
-        .replace("@mapHint", if slug=="tilerun" {"Switch between red large tiles and yellow minis."} else {"Check the route, slope shading and hazard markers."})
+        .replace("@mapHint", if slug=="tilerun" {"Switch between red large tiles and yellow minis."} else {"Read climb (+) or descent (−) in m/h above the map. Yellow triangles mark reported hazards."})
         .replace("@savedHint", if slug=="tilerun" {"Check your new tiles and sync status."} else {"Review distance, total climb, descent and peak speed."})
         .replace("@demoNote", match slug {
             "skimo"=>"NVE slope and runout layer. Blue shows modelled runout. Hazard markers and route are fictional examples, unsuitable for navigation.",

@@ -14,7 +14,11 @@ function downloads() {
   $("downloadPrg").href = url + binary + ".PRG";
   $("downloadPrg").download = binary + ".PRG";
   $("downloadPrg").textContent = "Download " + binary + ".PRG ↓";
-  if (alpine)
+  if (sport === "ski")
+    $("controls").textContent = $("model").value.startsWith("fr")
+      ? "START records, pauses or resumes. UP and DOWN zoom the map. Press BACK while paused to save."
+      : "Tap the top to record, pause or resume. Swipe vertically to zoom. Hold while paused to save.";
+  else if (alpine)
     $("controls").textContent = $("model").value.startsWith("fr")
       ? "START records, pauses or resumes. BACK changes pages during recording and saves when paused. UP and DOWN zoom the map."
       : "Tap top to record, pause or resume. Tap below to change pages while recording. Swipe vertically to zoom. Hold while paused to save.";
@@ -141,13 +145,17 @@ async function reportList() {
       };
       card.append(b);
     }
-    L.circleMarker(pos([x, y]), {
-      color: "#450326",
-      fillColor: "#ff70bc",
-      fillOpacity: 1,
-      radius: 9,
+    const title = names[k] + (no ? " · disputed" : "");
+    L.marker(pos([x, y]), {
+      title,
+      icon: L.divIcon({
+        className: "hazard-marker",
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+        popupAnchor: [0, -16],
+      }),
     })
-      .bindTooltip(names[k] + (no ? " · disputed" : ""))
+      .bindTooltip(title)
       .bindPopup(card)
       .addTo(markers);
   }
