@@ -160,7 +160,7 @@ fn main() -> Result<()> {
         Some("reindex") if args.len() == 2 => connect::reindex(Path::new(&args[1])),
         Some("list") => connect::list(&root, &args[1..]),
         _ => bail!(
-            "Usage: garminsync watch | tiles enable|disable|build|status | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
+            "Usage: garminsync watch | tiles enable|disable|build|status|history | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
         ),
     }
 }

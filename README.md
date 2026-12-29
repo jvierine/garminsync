@@ -113,7 +113,7 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   Recording continues outside coverage. Reconnect after saving to refresh history.
 
 The grid uses Web Mercator at zoom 14 and 17, with 8 by 8 children per parent.
-Coverage is estimated from recorded FIT positions in local backups and imported
+By default coverage is estimated from recorded FIT positions in local backups and imported
 Garmin archives. No points are interpolated. Other sources, deleted activities,
 GPS errors and service filtering can cause differences from Squadrats.com.
 No account access or automatic upload is involved.
@@ -147,6 +147,32 @@ verifies the copy. A failed map update leaves the backup complete.
 The watch processes the app when disconnected. Reinstalling garminsync from
 this checkout refreshes an installed plugin without changing its enabled state.
 
+### Choose tile history
+
+Download an all-time KML from the [Squadrats map](https://squadrats.com/map).
+Use the file as a baseline and add future activities automatically, or choose
+one source. Check the current mode with the first command.
+
+```sh
+garminsync tiles history
+garminsync tiles history combined ~/Downloads/squadrats-YYYY-MM-DD.kml
+garminsync tiles history kml
+garminsync tiles history garmin
+garminsync tiles history combined
+```
+
+Replace the example filename with your export. KML and combined modes accept a
+new file or reuse the last private copy. The importer reads both polygon layers
+including holes, skips yard overlays and checks declared totals. KML alone
+keeps coverage fixed. Combined mode adds entire Garmin activities whose last
+GPS sample is later than the original file modification time. Use a fresh
+download after your latest expedition appears online. Reimport a new export
+to reconcile later differences. Garmin-only mode uses all indexed FIT tracks.
+
+The selection applies at the next USB backup. All modes still use recent
+Garmin tracks for map locations unless you supply a centre. History files stay
+in the private Tile Run directory. No Squadrats login is needed by the service.
+
 ### Map data and configuration
 
 Default maps are vectors drawn by the watch at all six zoom levels. The
@@ -167,8 +193,8 @@ Optional keys in `~/.local/share/garminsync/tiles/settings.json` are independent
   Check [Thunderforest licensing](https://www.thunderforest.com/terms/).
   This plugin does not scrape the online tile service.
 - `"kml": "/absolute/path/visited.kml"` replaces the local coverage estimate
-  with a snapshot of visited individual zoom-17 tile polygons. Refresh this
-  file after running or remove the setting to resume FIT-based updates.
+  with a static snapshot in legacy configurations. Use the history command
+  above to manage the snapshot and mode together.
 
 Run tests with `cargo test --locked` and
 `~/.local/share/garminsync/tiles/py/bin/python -m unittest discover -s tiles`.

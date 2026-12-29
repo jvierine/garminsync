@@ -9,9 +9,9 @@ import subprocess as sp
 import sys
 import tempfile
 import time
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from history import FIT_EPOCH, configure, coverage, mode
 from maps import cycle, render
 from PIL import Image, ImageDraw
 from tracks import grid, index
@@ -89,25 +89,7 @@ def centers(state, override):
     return result, grid(*points[0][0][1:])
 
 
-def kml(path):
-    cells = set()
-    for node in ET.parse(path).findall(
-        ".//{*}outerBoundaryIs/{*}LinearRing/{*}coordinates"
-    ):
-        pts = [
-            grid(float(p[1]), float(p[0]))
-            for p in (v.split(",") for v in node.text.split())
-        ]
-        xx, yy = zip(*pts)
-        if abs(max(xx) - min(xx) - 1) > 0.02 or abs(max(yy) - min(yy) - 1) > 0.02:
-            raise ValueError("Expected individual zoom-17 tiles")
-        cells.add((round(min(xx)), round(min(yy))))
-    if not cells:
-        raise ValueError("No Squadratinhos in KML")
-    return cells
-
-
-def generate(out, areas, center, cells, state, pack):
+def generate(out, areas, center, cells, parents, state, pack):
     res = out / "resources"
     icon = Image.new("RGB", (54, 54), "#061116")
     d = ImageDraw.Draw(icon)
@@ -122,7 +104,6 @@ def generate(out, areas, center, cells, state, pack):
     ids = []
     bits = []
     large = []
-    parents = {(x // 8, y // 8) for x, y in cells}
     for a, b in areas:
         bits.append(
             [
@@ -219,15 +200,26 @@ def generate(out, areas, center, cells, state, pack):
 
 
 def build(state, root, config):
-    _, cells = index(root, state)
-    if config.get("kml"):
-        cells = kml(config["kml"])
+    recent = set()
+    cutoff = config["kml_timestamp"] - FIT_EPOCH if mode(config) == "combined" else None
+    _, garmin = index(root, state, after=cutoff, recent=recent)
+    cells, parents = coverage(config, garmin, recent)
+    print(
+        "Tile history",
+        mode(config),
+        len(parents),
+        "Squadrats,",
+        len(cells),
+        "Squadratinhos",
+    )
     areas, center = centers(state, config.get("center"))
     pack = config.get("mbtiles")
     # Avoid rerendering and recompiling an unchanged atlas on each USB plug.
     prg = state / "TILERUN.PRG"
     stamp = state / "digest"
-    h = hashlib.sha256(json.dumps([areas, center, sorted(cells), pack]).encode())
+    h = hashlib.sha256(
+        json.dumps([areas, center, sorted(cells), sorted(parents), pack]).encode()
+    )
     for pattern in (
         "*.py",
         "source/*.mc",
@@ -258,7 +250,7 @@ def build(state, root, config):
             shutil.copytree(HERE / folder, out / folder)
         for f in ("manifest.xml", "monkey.jungle"):
             shutil.copy(HERE / f, out)
-        generate(out, areas, center, cells, state, pack)
+        generate(out, areas, center, cells, parents, state, pack)
         fd = os.memfd_create("connectiq-sign")
         try:
             os.write(fd, signing_key(state))
@@ -296,9 +288,12 @@ if __name__ == "__main__":
     with (STATE / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         settings = STATE / "settings.json"
-        prg = build(
-            STATE,
-            Path("/data/garmin"),
-            json.loads(settings.read_text()) if settings.exists() else {},
-        )
+        config = json.loads(settings.read_text()) if settings.exists() else {}
+        if sys.argv[1:2] == ["history"]:
+            try:
+                configure(STATE, config, sys.argv[2:])
+            except (ValueError, OSError, SyntaxError) as exc:
+                sys.exit(str(exc))
+            sys.exit(0)
+        prg = build(STATE, Path("/data/garmin"), config)
         print("Tile Run built:", prg.stat().st_size, "bytes")

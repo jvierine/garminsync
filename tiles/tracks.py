@@ -77,7 +77,7 @@ def decode(p):
         return type(e).__name__
 
 
-def index(root, state, backup=None):
+def index(root, state, backup=None, *, after=None, recent=None):
     db = sqlite3.connect(state / "tracks.sqlite")
     db.execute(
         "CREATE TABLE IF NOT EXISTS tracks(path TEXT PRIMARY KEY,size INTEGER,mtime INTEGER,payload TEXT)"
@@ -123,7 +123,10 @@ def index(root, state, backup=None):
         loc, ids = v
         if not last or loc[0] > last[0]:
             last = loc
-        cells.update(divmod(i, N) for i in ids)
+        track = {divmod(i, N) for i in ids}
+        cells.update(track)
+        if after is not None and loc[0] > after:
+            recent.update(track)
     db.close()
     print(
         len(cells),

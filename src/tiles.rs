@@ -88,6 +88,16 @@ pub fn after_backup(root: &Path) -> Result<bool> {
 pub fn cli(args: &[String]) -> Result<()> {
     let dir = state()?;
     match args.first().map(String::as_str) {
+        Some("history") => {
+            ensure!(
+                Command::new(dir.join("py/bin/python"))
+                    .arg(dir.join("plugin/build.py"))
+                    .args(args)
+                    .status()?
+                    .success(),
+                "History configuration failed"
+            );
+        }
         Some("enable") => {
             build(&dir)?;
             fs::write(dir.join("enabled"), b"fr165\n")?;
@@ -108,7 +118,7 @@ pub fn cli(args: &[String]) -> Result<()> {
                 "disabled"
             }
         ),
-        _ => anyhow::bail!("Usage: garminsync tiles enable|disable|build|status"),
+        _ => anyhow::bail!("Usage: garminsync tiles enable|disable|build|status|history"),
     }
     Ok(())
 }
