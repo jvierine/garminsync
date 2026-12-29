@@ -110,9 +110,24 @@ def build(job, *, key, simulator=None):
         (res / "strings.xml").write_text(
             f'<strings><string id="AppName">{title}</string></strings>'
         )
-        (res / "drawables.xml").write_text(
-            '<drawables><bitmap id="LauncherIcon" filename="icon.png"/></drawables>'
-        )
+        drawables = '<bitmap id="LauncherIcon" filename="icon.png"/>'
+        if product in ("ski", "mountain"):
+            # Computer Modern math from LaTeX: \boldmath \(v_{pk}=\).
+            # Scale once per watch model, keeping the numeric readout dynamic.
+            with Image.open(HERE / "watch/peak.png") as mask:
+                w = round(86 * width / 390)
+                mask = mask.resize(
+                    (w, round(w * mask.height / mask.width)), Image.Resampling.LANCZOS
+                )
+                glyph = Image.composite(
+                    Image.new("RGB", mask.size, "white"),
+                    Image.new("RGB", mask.size, "#001010"),
+                    mask,
+                )
+                glyph.putalpha(mask.point(lambda ink: 255 if ink else 0))
+                glyph.save(res / "peak.png")
+            drawables += '<bitmap id="PeakSpeed" filename="peak.png"/>'
+        (res / "drawables.xml").write_text(f"<drawables>{drawables}</drawables>")
         icon = Image.new("RGB", (54, 54), "#061116")
         for x in (7, 29):
             for y in (7, 29):

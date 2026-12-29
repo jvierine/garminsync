@@ -169,6 +169,18 @@ class Alpine extends CloudMap {
         }
         if (good) { marker(dc,dc.getWidth()/2,dc.getHeight()/2); }
     }
+    var peakSymbol=null;
+    function drawPeak(dc,text) {
+        if (peakSymbol==null) { peakSymbol=Ui.loadResource(Rez.Drawables.PeakSpeed); }
+        var gap=dc.getWidth()*7/390;
+        var w=peakSymbol.getWidth()+gap;
+        var left=(dc.getWidth()-w-dc.getTextWidthInPixels(text,G.FONT_XTINY))/2;
+        var cy=dc.getHeight()*337/390;
+        // Align the math axis of the equals sign with the centre of the digits.
+        dc.drawBitmap(left,cy-peakSymbol.getHeight()/4,peakSymbol);
+        dc.setColor(G.COLOR_WHITE,G.COLOR_TRANSPARENT);
+        dc.drawText(left+w,cy,G.FONT_XTINY,text,G.TEXT_JUSTIFY_LEFT|G.TEXT_JUSTIFY_VCENTER);
+    }
     function onUpdate(dc) {
         if (!ready && !saved) { CloudMap.onUpdate(dc); return; }
         dc.setColor(G.COLOR_WHITE,0x061116);dc.clear();
@@ -213,7 +225,8 @@ class Alpine extends CloudMap {
             if (active) {
                 var ski=sport.equals("ski");
                 var value=good && speed!=null ? (speed*3.6).format("%.1f") : "--";
-                label(dc,ski ? 337 : 344,G.FONT_XTINY,(ski ? "5 min max " : "")+value+" km/h",G.COLOR_WHITE);
+                if (ski) {drawPeak(dc,value+" km/h");}
+                else {label(dc,344,G.FONT_XTINY,value+" km/h",G.COLOR_WHITE);}
                 return;
             }
         }
