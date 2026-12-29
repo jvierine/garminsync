@@ -1,6 +1,10 @@
 # Pikos Garmin apps
 
-[Install Tile Run Sync](https://pikos.org/tilerun/) for an account-backed running app. It uses its own Connect IQ ID and TRSYNC.PRG. The original personal USB build stays separate.
+[Install Tile Run](https://pikos.org/tilerun/#phone) for account sync, maps and run recording. The public beta updates the original Tile Run app ID using TILERUN.PRG. Stop the legacy desktop map builder with `garminsync tiles disable` before upgrading. It would overwrite the connected version. Regular USB backup can stay enabled.
+
+The public build requires no local map generator. Run `PRODUCTS=run python build.py` for model-specific beta downloads or `python build.py --store ~/Downloads/TileRun-ConnectIQ` for a signed Connect IQ archive containing all supported models. Both builds use the same sources, app ID and developer key. The store export contains no personal history or account credentials.
+
+Use Test sync while idle and reopen Tile Run. Success requires a newer authenticated report. Map cached indicates the watch completed the map transfer. A pending report only confirms connectivity.
 
 Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
 

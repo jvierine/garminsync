@@ -550,3 +550,85 @@ dialog h2 {
 .hazard-marker {
   background: url("hazard.svg") center / contain no-repeat;
 }
+.phoneSteps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+}
+.phoneHelp {
+  display: inline-block;
+  color: var(--lime);
+  margin-top: 16px;
+}
+#testResult {
+  padding: 16px;
+  background: #e1f6ed;
+  border-left: 4px solid #008369;
+}
+#pair {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+#pair input {
+  min-width: 0;
+  flex: 1;
+  text-transform: uppercase;
+  font-size: 18px;
+}
+@media (max-width: 760px) {
+  input,
+  select {
+    font-size: 16px;
+  }
+  button,
+  .button {
+    min-height: 44px;
+  }
+  header {
+    height: auto;
+    min-height: 74px;
+  }
+  .hero > div,
+  .columns > * {
+    min-width: 0;
+  }
+}
+.tilerun .quickSetup {
+  display: none;
+}
+.walkthrough {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.walkthrough article,
+.connection {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(16px, 3vw, 32px);
+}
+.walkthrough img {
+  display: block;
+  max-width: 100%;
+  max-height: 330px;
+  margin: 20px auto 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.greenDot:before {
+  content: "";
+  display: inline-block;
+  background: #25ac42;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+}
+@media (max-width: 720px) {
+  .walkthrough {
+    grid-template-columns: 1fr;
+  }
+}

@@ -58,7 +58,9 @@ async function googleButton(link) {
         if (current !== attempt || !$("auth").open) return;
         try {
           await api("google", { credential, link, nonce: config.nonce });
-          location.replace(location.pathname);
+          $("auth").close();
+          await refresh();
+          if ($("linkPanel").hidden) window.scrollTo(0, 0);
         } catch (err) {
           $("problem").textContent = err.message;
           googleButton(link);
@@ -110,10 +112,84 @@ $("see").onclick = () => {
   $("home").hidden = !$("home").hidden;
   $("see").textContent = $("home").hidden ? "Demo" : "Hide demo";
 };
+function openLink() {
+  if (!user) {
+    location.hash = "link";
+    auth(false);
+    return;
+  }
+  $("linkPanel").hidden = false;
+  $("linkPanel").scrollIntoView({ block: "start" });
+  $("pair").elements.code.focus({ preventScroll: true });
+}
+if ($("setupLink"))
+  $("setupLink").onclick = (event) => {
+    event.preventDefault();
+    openLink();
+  };
+$("phoneLink").onclick = $("join").onclick = openLink;
 $("linkWatch").onclick = () => {
-  $("linkPanel").hidden = !$("linkPanel").hidden;
-  if (!$("linkPanel").hidden) $("pair").elements.code.focus();
+  if ($("linkPanel").hidden) openLink();
+  else $("linkPanel").hidden = true;
 };
+const states = {
+  pending: "Connected · waiting for map",
+  partial: "Partial map",
+  full: "Storage full",
+  cached: "Map cached",
+};
+$("testSync").onclick = () => testSync();
+async function testSync(pairing = false) {
+  const result = $("testResult");
+  $("testSync").disabled = true;
+  result.hidden = false;
+  result.textContent = pairing
+    ? "Linked. Keep the watch app open. Waiting for its first report…"
+    : "Checking connection…";
+  result.scrollIntoView({ block: "nearest" });
+  try {
+    const before = pairing ? user.devices : (await api("watch-status")).devices;
+    const seen = new Map(before.map(([id, , r]) => [id, r?.seen || 0]));
+    if (!pairing)
+      result.textContent =
+        "When idle, close and reopen " +
+        product +
+        " on your watch. Keep Garmin Connect running. Waiting up to two minutes for a new report…";
+    let connected = false;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const { devices } = await api("watch-status");
+      const fresh = devices.find(
+        ([id, , r]) =>
+          r?.sport === sport &&
+          (pairing ? !seen.has(id) : seen.has(id) && r.seen > seen.get(id)),
+      );
+      if (!fresh) continue;
+      connected = true;
+      user.devices = devices;
+      renderWatches();
+      const r = fresh[2];
+      result.textContent =
+        r.model.toUpperCase() +
+        " reached Pikos at " +
+        new Date(r.seen * 1000).toLocaleTimeString() +
+        " · " +
+        states[r.state] +
+        ".";
+      if (r.state !== "pending") return;
+      result.textContent += " Wait for GPS outdoors or save a map area first.";
+    }
+    if (!connected)
+      result.textContent =
+        "No new report. Check the green dot in Garmin Connect, internet access and the activity name (" +
+        product +
+        "). Then retry.";
+  } catch (err) {
+    result.textContent = "Test interrupted. " + err.message;
+  } finally {
+    $("testSync").disabled = false;
+  }
+}
 $("account").onclick = async () => {
   if (!user) return auth(false);
   await api("logout");
@@ -140,7 +216,7 @@ $("credentials").onsubmit = async (e) => {
     e.target.reset();
     $("auth").close();
     await refresh();
-    window.scrollTo(0, 0);
+    if ($("linkPanel").hidden) window.scrollTo(0, 0);
   } catch (err) {
     $("problem").textContent = err.message;
   } finally {
@@ -149,7 +225,7 @@ $("credentials").onsubmit = async (e) => {
 };
 $("model").onchange = () => {
   const model = $("model").value;
-  $("downloadPrg").href = "/tilerun/downloads/" + model + "/TRSYNC.PRG";
+  $("downloadPrg").href = "/tilerun/downloads/" + model + "/TILERUN.PRG";
   $("controls").textContent = model.startsWith("fr")
     ? "Buttons only. START starts, pauses or resumes. BACK switches target during a run and saves when paused. UP and DOWN zoom."
     : "Experimental touch controls. Tap the upper half to start, pause or resume. Tap the lower half while running to switch targets. Swipe up or down to zoom. Hold while paused to save.";
@@ -159,7 +235,8 @@ $("pair").onsubmit = async (e) => {
   e.preventDefault();
   await api("pair", { code: e.target.elements.code.value });
   e.target.reset();
-  notify("Linked. Keep the watch app open.");
+  $("linkPanel").hidden = true;
+  testSync(true);
   await refresh();
 };
 if ($("files"))
@@ -289,6 +366,7 @@ function init() {
 async function refresh(recenter = false) {
   user = await api("me");
   if (!user) {
+    if (location.hash === "#link") auth(false);
     if (map) location.reload();
     return;
   }
@@ -302,19 +380,31 @@ async function refresh(recenter = false) {
   const big = user.cells.reduce((n, c) => n + c[0], 0);
   $("big").textContent = big.toLocaleString();
   $("mini").textContent = (user.cells.length - big).toLocaleString();
+  renderWatches();
+  if (location.hash === "#link") {
+    history.replaceState(null, "", location.pathname);
+    openLink();
+  }
+  if (!map) {
+    init();
+    fit();
+  } else if (recenter) fit();
+  draw();
+  await window.planInit();
+}
+$("refresh").onclick = () => refresh(true);
+if (location.hash === "#privacy") $("privacy").open = true;
+window.addEventListener("DOMContentLoaded", () => refresh());
+
+function renderWatches() {
   $("devices").replaceChildren();
   const watches = user.devices.filter(([, , r]) => !r || r.sport === sport);
+  $("testSync").hidden = !watches.length;
   $("storage").textContent = watches.length
     ? "Waiting for a storage report. Open the updated watch app and refresh."
     : "";
   $("linkWatch").textContent = watches.length ? "Manage watches" : "Link watch";
   const mib = (n) => (n / 1048576).toFixed(2) + " MiB";
-  const states = {
-    pending: "Sync pending",
-    partial: "Partial map",
-    full: "Storage full",
-    cached: "Map cached",
-  };
   watches
     .sort((a, b) => (b[2]?.seen || 0) - (a[2]?.seen || 0))
     .forEach(([id, stamp, r], i) => {
@@ -363,13 +453,4 @@ async function refresh(recenter = false) {
       row.append(remove);
       $("devices").append(row);
     });
-
-  if (!map) {
-    init();
-    fit();
-  } else if (recenter) fit();
-  draw();
-  await window.planInit();
 }
-$("refresh").onclick = () => refresh(true);
-window.addEventListener("DOMContentLoaded", () => refresh());

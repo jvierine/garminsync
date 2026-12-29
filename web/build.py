@@ -28,11 +28,11 @@ MODELS = {
 
 PRODUCTS = {
     "run": (
-        "Tile Run Sync",
-        "TRSYNC",
+        "Tile Run",
+        "TILERUN",
         "CloudRun",
         "watch-app",
-        "5e8ad5ab92144269b943796b444df30c",
+        "ae1821b96ae14293a03715632941df81",
     ),
     "ski": (
         "Skimo",
@@ -74,7 +74,7 @@ for variant, original, filename in [
     PRODUCTS[variant] = (name, filename, entry, kind, app_id)
 
 
-def build(job, *, key, simulator=None):
+def build(job, *, key, simulator=None, project=None):
     product, model = job
     title, binary, entry, kind, uuid = PRODUCTS[product]
     if simulator:
@@ -263,41 +263,70 @@ def build(job, *, key, simulator=None):
             (src / "Cloud.mc").write_text(cloud)
         if simulator:
             simulator(src)
-        fd = os.memfd_create("sign")
-        try:
-            os.write(fd, key)
-            os.lseek(fd, 0, 0)
-            subprocess.run(
-                [
-                    STATE / "sdk/bin/monkeyc",
-                    "-f",
-                    "monkey.jungle",
-                    "-d",
-                    model,
-                    "-r",
-                    "-y",
-                    f"/proc/self/fd/{fd}",
-                    "-o",
-                    "TRSYNC.PRG",
-                ],
-                cwd=tmp,
-                env=dict(
-                    os.environ, PATH=str(STATE / "jre/bin") + ":" + os.environ["PATH"]
-                ),
-                pass_fds=(fd,),
-                check=True,
-            )
-        finally:
-            os.close(fd)
+        if project:
+            shutil.copytree(src, project / model)
+            if model == "fr165":
+                shutil.copytree(res, project / "resources")
+                products = "".join(f'<iq:product id="{m}"/>' for m in MODELS)
+                (project / "manifest.xml").write_text(
+                    manifest.replace('<iq:product id="fr165"/>', products)
+                    .replace('<iq:application ', '<iq:application version="1.0.0" ')
+                )
+            return
+        compile_app(tmp, key, "TILERUN.PRG", "-d", model, "-r")
         dest = (
             STATE / "simulator-captures" if simulator else HERE / "downloads"
         ) / model
         dest.mkdir(exist_ok=True, parents=True)
-        shutil.copy(out / "TRSYNC.PRG", dest / (binary + ".PRG"))
+        shutil.copy(out / "TILERUN.PRG", dest / (binary + ".PRG"))
+
+
+def compile_app(tmp, key, output, *flags):
+    fd = os.memfd_create("sign")
+    try:
+        os.write(fd, key)
+        os.lseek(fd, 0, 0)
+        subprocess.run(
+            [
+                STATE / "sdk/bin/monkeyc",
+                "-f",
+                "monkey.jungle",
+                *flags,
+                "-y",
+                f"/proc/self/fd/{fd}",
+                "-o",
+                output,
+            ],
+            cwd=tmp,
+            env=dict(
+                os.environ, PATH=str(STATE / "jre/bin") + ":" + os.environ["PATH"]
+            ),
+            pass_fds=(fd,),
+            check=True,
+        )
+    finally:
+        os.close(fd)
+
+
+def export_store(destination, key):
+    destination = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        jungle = ["project.manifest = manifest.xml", "base.resourcePath = resources"]
+        for model in MODELS:
+            build(("run", model), key=key, project=project)
+            jungle.append(f"{model}.sourcePath = {model}")
+        (project / "monkey.jungle").write_text("\n".join(jungle) + "\n")
+        compile_app(tmp, key, "TileRun.iq", "-e")
+        shutil.copy(project / "TileRun.iq", destination)
 
 
 if __name__ == "__main__":
     key = signing_key(STATE)
+    if sys.argv[1:2] == ["--store"]:
+        export_store(Path(sys.argv[2]), key)
+        sys.exit(0)
     with ThreadPoolExecutor(3) as pool:
         list(
             pool.map(

@@ -6,7 +6,7 @@ const alpine = sport !== "run";
 const [product, binary] = {
   ski: ["Skimo", "SKIMO"],
   mountain: ["Mountain Run", "MTNRUN"],
-  run: ["Tile Run Sync", "TRSYNC"],
+  run: ["Tile Run", "TILERUN"],
 }[sport];
 if ($("folder")) $("folder").onchange = $("files").onchange;
 function downloads() {

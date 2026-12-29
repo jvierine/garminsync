@@ -64,11 +64,17 @@ fn header_str<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
     h.get(k).and_then(|s| s.to_str().ok()).unwrap_or_default()
 }
 fn insert(c: &mut Connection, u: i64, keys: &Value) -> Result<usize> {
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let count = merge_cells(&tx, u, keys)?;
+    tx.commit()?;
+    Ok(count)
+}
+
+fn merge_cells(tx: &Connection, u: i64, keys: &Value) -> Result<usize> {
     let a = keys.as_array().ok_or("invalid list")?;
     if a.len() > 500000 {
         return Err("too many tiles".into());
     }
-    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut count = 0;
     {
         let mut q = tx.prepare("INSERT OR IGNORE INTO cells VALUES(?,?,?,?)")?;
@@ -93,7 +99,6 @@ fn insert(c: &mut Connection, u: i64, keys: &Value) -> Result<usize> {
     {
         return Err("limit".into());
     }
-    tx.commit()?;
     Ok(count)
 }
 fn worker(mode: &str, data: &[u8]) -> Result<Value> {
@@ -328,9 +333,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             )?;
             json!({"ok":true})
         }
-        "me" => {
-            let name: String =
-                c.query_row("SELECT name FROM users WHERE id=?", [u], |r| r.get(0))?;
+        "me" | "watch-status" => {
             let devices = c
                 .prepare("SELECT id,synced,sport,model,state,capacity,used,remaining,ram,seen FROM devices LEFT JOIN watch_status USING(token) WHERE uid=? AND expires IS NULL")?
                 .query_map([u], |r| {
@@ -340,6 +343,11 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                     Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,report))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
+            if action == "watch-status" {
+                return Ok(Json(json!({"devices":devices})).into_response());
+            }
+            let name: String =
+                c.query_row("SELECT name FROM users WHERE id=?", [u], |r| r.get(0))?;
             let cells = c
                 .prepare("SELECT big,x,y FROM cells WHERE uid=?")?
                 .query_map([u], |r| Ok([r.get::<_, u32>(0)?, r.get(1)?, r.get(2)?]))?
@@ -446,6 +454,9 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             "mountainrun"=>"Estimated slopes from Mapzen elevation. Hazard markers and route are fictional examples, unsuitable for navigation.",
             _=>"",
         })
+        .replace("<!--setup-->", if slug=="tilerun" {include_str!("../setup.html")} else {""})
+        .replace("@install", if slug=="tilerun" {"#phone"} else {"#download"})
+        .replace("@watchName", title)
         .replace("@slug", slug)
         .replace("@title", title)
         .replace("@tag", tag)
@@ -500,7 +511,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-const CLEANUP:&str="DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
+const CLEANUP:&str="DELETE FROM pending_coverage WHERE expires<=unixepoch();DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
 fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);

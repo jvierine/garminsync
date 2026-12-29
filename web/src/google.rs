@@ -3,6 +3,8 @@ use jsonwebtoken::{decode, decode_header, jwk::JwkSet, Algorithm, DecodingKey, V
 use std::time::Duration;
 
 pub const SCHEMA:&str="
+ CREATE TABLE IF NOT EXISTS pending_coverage(
+   recipient TEXT PRIMARY KEY, cells TEXT NOT NULL, expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS google_accounts(
    subject TEXT PRIMARY KEY, uid INTEGER UNIQUE NOT NULL REFERENCES users ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS google_challenges(
@@ -54,7 +56,7 @@ fn key(kid: &str) -> Result<DecodingKey> {
         .ok_or("key")?;
     Ok(DecodingKey::from_jwk(jwk)?)
 }
-fn verify(token: &str, nonce: &str) -> Result<String> {
+fn verify(token: &str, nonce: &str) -> Result<(String, Option<String>)> {
     let id = client().ok_or("disabled")?;
     let header = decode_header(token)?;
     if header.alg != Algorithm::RS256 {
@@ -64,7 +66,12 @@ fn verify(token: &str, nonce: &str) -> Result<String> {
     verify_with_key(token, nonce, &id, &public)
 }
 
-fn verify_with_key(token: &str, nonce: &str, id: &str, public: &DecodingKey) -> Result<String> {
+fn verify_with_key(
+    token: &str,
+    nonce: &str,
+    id: &str,
+    public: &DecodingKey,
+) -> Result<(String, Option<String>)> {
     let mut policy = Validation::new(Algorithm::RS256);
     policy.set_audience(&[&id]);
     policy.set_issuer(&["accounts.google.com", "https://accounts.google.com"]);
@@ -79,7 +86,23 @@ fn verify_with_key(token: &str, nonce: &str, id: &str, public: &DecodingKey) -> 
     {
         return Err("claims".into());
     }
-    Ok(hash(&format!("google:{sub}")))
+    // Only Google-hosted Gmail addresses can claim an admin-staged import.
+    // Account identity always remains the stable Google subject.
+    let email = arg(&claims, "email").to_ascii_lowercase();
+    let recipient = (claims["email_verified"] == true && email.ends_with("@gmail.com"))
+        .then(|| hash(&format!("coverage:{email}")));
+    Ok((hash(&format!("google:{sub}")), recipient))
+}
+
+fn claim(tx: &rusqlite::Transaction, u: i64, recipient: &str) -> Result<()> {
+    let cells: Option<String> = tx.query_row(
+        "DELETE FROM pending_coverage WHERE recipient=? AND expires>unixepoch() RETURNING cells",
+        [recipient], |r| r.get(0)
+    ).optional()?;
+    if let Some(data) = cells {
+        merge_cells(tx, u, &serde_json::from_str(&data)?)?;
+    }
+    Ok(())
 }
 
 fn resolve(c: &Connection, subject: &str, link: Option<i64>) -> Result<Option<i64>> {
@@ -142,7 +165,7 @@ pub fn handle(
     if n != 1 {
         return Ok(fail(401, "Google sign-in expired. Please try again."));
     }
-    let Ok(subject) = verify(arg(v, "credential"), nonce) else {
+    let Ok((subject, recipient)) = verify(arg(v, "credential"), nonce) else {
         return Ok(fail(
             401,
             "Google sign-in could not be verified. Please try again.",
@@ -155,6 +178,9 @@ pub fn handle(
             "That Google account or Tile Run account is already linked.",
         ));
     };
+    if let Some(recipient) = recipient {
+        claim(&tx, u, &recipient)?;
+    }
     let response = issue_session(&tx, u)?;
     if link {
         tx.execute("DELETE FROM sessions WHERE token=?", [session])?;
@@ -166,6 +192,33 @@ pub fn handle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn private_import() -> Result<()> {
+        let mut c = Connection::open_in_memory()?;
+        initialize(&c)?;
+        c.execute_batch(
+            r#"INSERT INTO users(id,name) VALUES(1,'one'),(2,'two');
+            INSERT INTO pending_coverage VALUES('owner','["8/8","p8/8"]',unixepoch()+60);
+            INSERT INTO cells VALUES(1,0,8,8);"#,
+        )?;
+        let tx = c.transaction()?;
+        claim(&tx, 2, "other")?;
+        claim(&tx, 1, "owner")?;
+        claim(&tx, 2, "owner")?;
+        tx.commit()?;
+        assert_eq!(
+            c.query_row("SELECT count(*) FROM cells WHERE uid=1", [], |r| r
+                .get::<_, i64>(0))?,
+            2
+        );
+        assert_eq!(
+            c.query_row("SELECT count(*) FROM cells WHERE uid=2", [], |r| r
+                .get::<_, i64>(0))?,
+            0
+        );
+        Ok(())
+    }
+
     #[test]
     fn signed_claims() -> Result<()> {
         use jsonwebtoken::{encode, EncodingKey, Header};
@@ -181,7 +234,17 @@ mod tests {
         let claims = json!({"iss":"https://accounts.google.com","sub":"123","aud":"tile","nonce":"challenge","exp":jsonwebtoken::get_current_timestamp()+600});
         let verify =
             |claims: &Value| verify_with_key(&sign(claims).unwrap(), "challenge", "tile", &public);
-        assert_eq!(verify(&claims)?, hash("google:123"));
+        assert_eq!(verify(&claims)?, (hash("google:123"), None));
+        let mut verified = claims.clone();
+        verified["email"] = json!("Example@gmail.com");
+        assert_eq!(verify(&verified)?.1, None);
+        verified["email_verified"] = json!(true);
+        assert_eq!(
+            verify(&verified)?.1,
+            Some(hash("coverage:example@gmail.com"))
+        );
+        verified["email"] = json!("example@example.com");
+        assert_eq!(verify(&verified)?.1, None);
         for (field, value) in [
             ("iss", json!("invalid")),
             ("aud", json!("other")),

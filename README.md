@@ -1,6 +1,6 @@
 # garminsync
 
-[Tile Run Sync](https://pikos.org/tilerun/) offers watch downloads, account sync and a private coverage map. See the [web service guide](web/README.md).
+[Tile Run](https://pikos.org/tilerun/#phone) offers watch downloads, account sync and a private coverage map. See the [web service guide](web/README.md).
 
 A Linux desktop user service for a Garmin watch. Plug it in with a data cable
 and wait for the backup completion notification. The watch can stay configured
@@ -134,6 +134,7 @@ the shell and service environment. Keep the signing key and generated PRG privat
 
 ```sh
 ./tiles/install.sh
+# Legacy offline build only. This replaces the phone-connected app.
 garminsync tiles enable
 garminsync tiles status
 # Optional manual rebuild without writing to the watch

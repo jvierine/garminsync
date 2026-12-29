@@ -5,8 +5,8 @@ from pathlib import Path
 
 site = "https://pikos.org/tilerun/"
 assert requests.get(site[:-1]).url == site
-for prg in Path(__file__).parent.glob("downloads/*/TRSYNC.PRG"):
-    r = requests.get(site + "downloads/" + prg.parent.name + "/TRSYNC.PRG")
+for prg in Path(__file__).parent.glob("downloads/*/TILERUN.PRG"):
+    r = requests.get(site + "downloads/" + prg.parent.name + "/TILERUN.PRG")
     assert r.content == prg.read_bytes(), prg.parent.name
 print("Watch downloads verified")
 
@@ -43,6 +43,9 @@ try:
     report = dict(sport="run", model="fr165", capacity=10485760, used=32000,
                   left=10322688, ram=50000, state="partial")
     assert watch("report", report=report)["status"] == "reported"
+    call(requests, "watch-status", {}, 401)
+    assert call(b, "watch-status", {}) == {"devices": []}
+    assert call(a, "watch-status", {}) == {"devices": call(a, "me", {})["devices"]}
     device_report = call(a, "me", {})["devices"][0][2]
     assert device_report.pop("seen") > 0 and device_report == report
     assert not call(b, "me", {})["devices"]

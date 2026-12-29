@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=12" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=16" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/app.js?v=12"></script>
-    <script defer src="/tilerun/assets/planner.js?v=12"></script>
-    <script defer src="/tilerun/assets/demo.js?v=12"></script>
+    <script defer src="/tilerun/assets/app.js?v=16"></script>
+    <script defer src="/tilerun/assets/planner.js?v=16"></script>
+    <script defer src="/tilerun/assets/demo.js?v=16"></script>
   </head>
   <body class="@slug">
     <header>
@@ -25,9 +25,10 @@
           <h1>@title</h1>
           <p>@description</p>
           <div class="row">
-            <a class="button primary" href="#download">Install on Garmin ↓</a
-            ><button id="join">Sign in with Google</button>
+            <a class="button primary" href="@install">Install by USB ↓</a
+            ><button id="join">Link watch by phone</button>
           </div>
+          <a class="phoneHelp" href="#phone">Setup screenshots →</a>
           <span class="demo-note"
             >Forerunner 165 simulator · Sample activity</span
           >
@@ -62,20 +63,27 @@
         </div>
         <div class="row setup">
           <a href="#download">Install app</a
-          ><button id="linkWatch">Link watch</button><span id="storage"></span>
+          ><button id="linkWatch">Link watch</button
+          ><button id="testSync" hidden>Test sync</button
+          ><span id="storage"></span>
         </div>
+        <p id="testResult" hidden role="status"></p>
         <article id="linkPanel" hidden>
           <h3>Link a Garmin</h3>
           <p>
-            Open @title with Garmin Connect running on your phone. Enter the
-            watch code within 10 minutes. Your watch stays linked until you
-            unlink it or delete your account.
+            On the watch, launch <strong>@watchName</strong> from Activities.
+            Keep Garmin Connect running on your phone. Enter the watch code
+            within 10 minutes. Your watch stays linked until you unlink it or
+            delete your account.
           </p>
+          <a href="#phone">No code? See phone setup</a>
           <form id="pair">
             <input
               name="code"
               required
               autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
               maxlength="8"
               pattern="[a-fA-F0-9]{8}"
               placeholder="Watch code"
@@ -173,6 +181,56 @@
         <p id="legend"></p>
         <!--history-->
       </section>
+      <section id="phone">
+        <!--setup-->
+        <div class="quickSetup">
+          <small>PHONE SETUP</small>
+          <h2>Where’s the code?</h2>
+
+          <div class="phoneSteps">
+            <article>
+              <strong>1 · Phone</strong>
+              <p>
+                Open <b>Garmin Connect → Home</b>. Look for the green dot beside
+                your watch at the top. Keep Bluetooth and internet on. Skip the
+                Connect IQ Store banner.
+              </p>
+              <a
+                href="https://support.garmin.com/en-US/?faq=9BcXLSQ4A22gasLarkUvH6"
+                target="_blank"
+                rel="noopener"
+                >View Garmin’s Home screenshot ↗</a
+              >
+            </article>
+            <article>
+              <strong>2 · Watch</strong>
+              <p>
+                On a Forerunner, press <b>START</b>, select
+                <b>@watchName</b> and press <b>START</b> once. Leave the code on
+                screen. Pairing happens on first launch. Skip Activity
+                Preferences.
+              </p>
+              <a href="/tilerun/assets/@slug/pair.jpg"
+                >See example watch screen</a
+              >
+            </article>
+            <article>
+              <strong>3 · Phone browser</strong>
+              <p>
+                Sign in here and enter the eight characters within ten minutes.
+                Tap <b>Link</b>. Already linked? Tap <b>Test sync</b> in your
+                dashboard.
+              </p>
+              <button id="phoneLink" class="primary">Link watch</button>
+            </article>
+          </div>
+          <p>
+            Garmin Connect relays data automatically. There’s no separate sync
+            button for @watchName in Garmin Connect. Keep the watch app open
+            outdoors for GPS or save a map area here first.
+          </p>
+        </div>
+      </section>
       <section id="download">
         <small>FREE DOWNLOAD &nbsp; / &nbsp; USB INSTALL</small>
         <h2>Choose your watch</h2>
@@ -200,22 +258,21 @@
             <a
               class="button primary"
               id="downloadPrg"
-              download="TRSYNC.PRG"
-              href="/tilerun/downloads/fr165/TRSYNC.PRG"
-              >Download TRSYNC.PRG ↓</a
+              download="TILERUN.PRG"
+              href="/tilerun/downloads/fr165/TILERUN.PRG"
+              >Download TILERUN.PRG ↓</a
             >
             <p id="controls"></p>
           </div>
           <ol class="instructions">
             <li>
               Connect the matching watch by USB. Copy
-              <strong>TRSYNC.PRG</strong> into <strong>GARMIN/APPS</strong> and
+              <strong>TILERUN.PRG</strong> into <strong>GARMIN/APPS</strong> and
               eject it. This beta is a direct install.
             </li>
             <li>
-              Sign in here, open <strong>Tile Run Sync</strong> on the watch and
-              link the code. Keep Garmin Connect connected and wait for GPS
-              outdoors.
+              Launch <strong>Tile Run</strong> on the watch. Follow the
+              <a href="#phone">phone setup steps</a> above.
             </li>
             <li>
               Save a run and wait for <strong>Synced</strong>. Refresh your map
@@ -264,7 +321,7 @@
         </p>
       </section>
       <!--coverage-->
-      <details>
+      <details id="privacy">
         <summary>Privacy and account settings</summary>
         <p>
           Pikos stores your selected areas, simplified GPX trips and community
@@ -272,9 +329,11 @@
           other users. We store your watch model, last reported map storage and
           free RAM, username, visited tiles and watch links. Custom accounts use
           a password hash. Google sign-in stores a hash of your Google account
-          ID. We do not save your Google password, email address or profile.
-          Tile locations can reveal where you live. The watch sends a grid area
-          and earned cells. Imports are processed in memory and the original
+          ID. If you request a private import, we match a hash of your verified
+          Gmail address at sign-in. Unclaimed imports expire after seven days.
+          We do not save your Google password, email address or profile. Tile
+          locations can reveal where you live. The watch sends a grid area and
+          earned cells. Imports are processed in memory and the original
           activity files are discarded. OpenStreetMap serves browser map tiles
           and Overpass receives road area queries. Use a unique password and
           keep it safe. There is no email recovery.
