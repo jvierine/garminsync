@@ -361,3 +361,108 @@ dialog h2 {
   font-size: 0.9rem;
   color: #096856;
 }
+#apps {
+  margin: 0 0 22px;
+  gap: 6px;
+}
+#apps a {
+  padding: 7px 12px;
+  border-radius: 9px;
+  text-decoration: none;
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+#apps a:hover,
+.selected {
+  background: #d7ebde;
+}
+.products {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 30px 0;
+}
+.products a {
+  display: block;
+  text-decoration: none;
+  background: #102824;
+  color: white;
+  padding: 32px;
+  border-radius: 20px;
+  min-height: 185px;
+}
+.products a:nth-child(2) {
+  background: #193957;
+}
+.products a:nth-child(3) {
+  background: #633c24;
+}
+.products a small {
+  color: #cdfa89;
+}
+.products a:hover {
+  transform: translateY(-3px);
+}
+#tours select {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+}
+.warning {
+  color: #65390e;
+  background: #fff0d7;
+  padding: 16px;
+  border-radius: 12px;
+}
+.alpine .preview {
+  padding: 0;
+  overflow: hidden;
+}
+.alpine .preview svg {
+  width: 100%;
+  align-self: end;
+}
+#planState,
+#layerStatus {
+  font-weight: 600;
+}
+#map {
+  height: clamp(360px, 60vh, 690px);
+}
+#catalog h1 {
+  font-size: clamp(40px, 6vw, 72px);
+}
+.leaflet-popup-content button {
+  margin-top: 6px;
+  padding: 6px;
+}
+@media (max-width: 760px) {
+  .products {
+    grid-template-columns: 1fr;
+  }
+  .products a {
+    min-height: auto;
+  }
+  #apps a {
+    padding: 6px;
+    font-size: 0.84rem;
+  }
+  .alpine .preview svg {
+    max-height: 235px;
+  }
+}
+#extras select {
+  display: block;
+  width: 100%;
+  margin: 8px 0 16px;
+}
+#extras article {
+  display: flex;
+  flex-direction: column;
+}
+#extras article p {
+  flex: 1;
+}
+#extras article a {
+  text-align: center;
+}

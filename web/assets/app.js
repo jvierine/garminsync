@@ -9,7 +9,7 @@ function notify(s) {
 }
 async function api(action, data = {}) {
   const file = data instanceof File;
-  const res = await fetch("api/" + action, {
+  const res = await fetch("/tilerun/api/" + action, {
     method: "POST",
     headers: {
       "Content-Type": file ? "application/octet-stream" : "application/json",
@@ -141,7 +141,7 @@ $("credentials").onsubmit = async (e) => {
 };
 $("model").onchange = () => {
   const model = $("model").value;
-  $("downloadPrg").href = "downloads/" + model + "/TRSYNC.PRG";
+  $("downloadPrg").href = "/tilerun/downloads/" + model + "/TRSYNC.PRG";
   $("controls").textContent = model.startsWith("fr")
     ? "Buttons only. START starts, pauses or resumes. BACK switches target during a run and saves when paused. UP and DOWN zoom."
     : "Experimental touch controls. Tap the upper half to start, pause or resume. Tap the lower half while running to switch targets. Swipe up or down to zoom. Hold while paused to save.";
@@ -155,18 +155,50 @@ $("pair").onsubmit = async (e) => {
   await refresh();
 };
 $("files").onchange = async (e) => {
-  const list = [...e.target.files];
+  const list = [...e.target.files].filter(
+    (f) => e.target.id !== "folder" || /[.](fit|gpx)([.]gz)?$/i.test(f.name),
+  );
   e.target.value = "";
+  if (!list.length) {
+    $("report").textContent = "No supported activities found.";
+    return;
+  }
   let added = 0,
     failed = [];
   for (const [i, file] of list.entries()) {
     $("report").textContent = "Importing " + (i + 1) + " of " + list.length;
     try {
-      const kind = file.name.split(".").pop().toLowerCase();
+      let source = file;
+      if (/\.gz$/i.test(file.name)) {
+        if (!window.DecompressionStream)
+          throw Error("Unzip this file before importing.");
+        const reader = file
+          .stream()
+          .pipeThrough(new DecompressionStream("gzip"))
+          .getReader();
+        const parts = [];
+        let bytes = 0;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          bytes += value.length;
+          if (bytes > 16777216) {
+            await reader.cancel();
+            throw Error("Over 16 MiB");
+          }
+          parts.push(value);
+        }
+        source = new File(parts, file.name.slice(0, -3));
+      }
+      const kind = source.name.split(".").pop().toLowerCase();
       if (!["kml", "fit", "gpx"].includes(kind))
         throw Error("Unsupported format");
       if (file.size > 16777216) throw Error("Over 16 MiB");
-      added += (await api(kind, file)).added;
+      if (i > 0 && i % 120 === 0) {
+        $("report").textContent = "Waiting for the next import batch…";
+        await new Promise((resolve) => setTimeout(resolve, 60000));
+      }
+      added += (await api(kind, source)).added;
     } catch (err) {
       failed.push(file.name + " — " + err.message);
     }
@@ -279,11 +311,16 @@ async function refresh(recenter = false) {
     row.append(remove);
     $("devices").append(row);
   });
+  if (location.pathname.startsWith("/garmin")) {
+    $("dashboard").hidden = true;
+    return;
+  }
   if (!map) {
     init();
     fit();
   } else if (recenter) fit();
   draw();
+  await window.planInit();
 }
 $("refresh").onclick = () => refresh(true);
-refresh();
+window.addEventListener("DOMContentLoaded", () => refresh());

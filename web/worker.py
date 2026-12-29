@@ -96,7 +96,11 @@ def roads(x, y):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "roads":
+    if sys.argv[1] in ("terrain", "dem"):
+        from terrain import generate
+
+        generate(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+    elif sys.argv[1] == "roads":
         roads(int(sys.argv[2]), int(sys.argv[3]))
     else:
         minis, big = read(sys.argv[1], sys.stdin.buffer.read())

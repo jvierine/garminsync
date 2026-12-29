@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 remote() { /home/j/.local/bin/servers ssh pikos "$@"; }
 test "$(remote hostname)" = vierinen
-test "$(find downloads -name TRSYNC.PRG | wc -l)" = 12
+for name in TRSYNC SKIMO MTNRUN PIKOTIME VERTICAL PIKO12 VERT10; do test "$(find downloads -name "$name.PRG" | wc -l)" = 12; done
 cargo build --locked --release
-tar -czf - assets downloads worker.py -C deploy route.py tilerun.service tilerun-route.service tilerun-route.timer -C ../target/release tilerun -C ../../../tiles history.py tracks.py maps.py | remote 'set -eu
+tar -czf - assets downloads worker.py terrain.py -C deploy route.py tilerun.service tilerun-route.service tilerun-route.timer -C ../target/release tilerun -C ../../../tiles history.py tracks.py maps.py | remote 'set -eu
 umask 077
 mkdir -p ~/tilerun/cache ~/.config/systemd/user
 cd ~/tilerun

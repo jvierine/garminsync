@@ -26,7 +26,57 @@ MODELS = {
 }
 
 
-def build(model):
+PRODUCTS = {
+    "run": (
+        "Tile Run Sync",
+        "TRSYNC",
+        "CloudRun",
+        "watch-app",
+        "5e8ad5ab92144269b943796b444df30c",
+    ),
+    "ski": (
+        "Skimo",
+        "SKIMO",
+        "CloudRun",
+        "watch-app",
+        "a8fc61de32c8477090731a31d873159e",
+    ),
+    "mountain": (
+        "Mountain Run",
+        "MTNRUN",
+        "CloudRun",
+        "watch-app",
+        "f9c6b7bcbd9244798a77484fd780492b",
+    ),
+    "face": (
+        "Pikos Time",
+        "PIKOTIME",
+        "PikosFace",
+        "watchface",
+        "75db913a0cb94430860dbe82c09017d8",
+    ),
+    "field": (
+        "Vertical Rate",
+        "VERTICAL",
+        "PikosField",
+        "datafield",
+        "79e6c448526e452a9586ab1e4bf71399",
+    ),
+}
+
+
+# Variants share an ID so installing another preset replaces its predecessor.
+for variant, original, filename in [
+    ("face12", "face", "PIKO12"),
+    ("field10", "field", "VERT10"),
+]:
+    name, _, entry, kind, app_id = PRODUCTS[original]
+    PRODUCTS[variant] = (name, filename, entry, kind, app_id)
+
+
+def build(job):
+    product, model = job
+    title, binary, entry, kind, uuid = PRODUCTS[product]
     width = MODELS[model]
     touch = not model.startswith("fr")
     with tempfile.TemporaryDirectory() as tmp:
@@ -36,20 +86,25 @@ def build(model):
             (TILES / "manifest.xml")
             .read_text()
             .replace("fr165", model)
-            .replace(
-                "ae1821b96ae14293a03715632941df81", "5e8ad5ab92144269b943796b444df30c"
-            )
+            .replace("ae1821b96ae14293a03715632941df81", uuid)
             .replace('entry="TileRun"', 'entry="CloudRun"')
             .replace(
                 "<iq:permissions>",
                 '<iq:permissions><iq:uses-permission id="Communications"/>',
             )
         )
+        manifest = manifest.replace("CloudRun", entry).replace("watch-app", kind)
+        if kind != "watch-app":
+            manifest = (
+                manifest.split("<iq:permissions>")[0]
+                + "<iq:permissions/>"
+                + manifest.split("</iq:permissions>")[1]
+            )
         (out / "manifest.xml").write_text(manifest)
         res = out / "resources"
         res.mkdir()
         (res / "strings.xml").write_text(
-            '<strings><string id="AppName">Tile Run Sync</string></strings>'
+            f'<strings><string id="AppName">{title}</string></strings>'
         )
         (res / "drawables.xml").write_text(
             '<drawables><bitmap id="LauncherIcon" filename="icon.png"/></drawables>'
@@ -62,6 +117,15 @@ def build(model):
                     3,
                     fill="#ffb731" if x + y == 36 else "#20c7af",
                 )
+        if product != "run":
+            d = ImageDraw.Draw(icon)
+            d.rectangle((0, 0, 54, 54), fill="#061116")
+            d.line(
+                [(5, 42), (23, 11), (35, 31), (42, 21), (50, 42)],
+                fill="#64ebcf" if product in ("ski", "face") else "#ffbf42",
+                width=5,
+            )
+            d.text((21, 33), title[0], fill="white")
         icon.save(res / "icon.png")
         src = out / "source"
         src.mkdir()
@@ -73,7 +137,9 @@ def build(model):
                 .read_text()
                 .replace("SCREEN_MID", str(width // 2))
             )
-            cloud = cloud.replace("START retries", "Tap to retry")
+            cloud = cloud.replace("START retries", "Tap to retry").replace(
+                "START offline", "Tap offline"
+            )
             base = (
                 base.replace("START to run", "Tap top to run")
                 .replace("START resumes", "Top resumes")
@@ -109,8 +175,68 @@ def build(model):
             ("cacheY+38", f"cacheY+{top - 44}"),
         ]:
             base = base.replace(old, new)
-        (src / "TileRun.mc").write_text(base)
-        (src / "Cloud.mc").write_text(cloud)
+        if kind != "watch-app":
+            (src / "Touch.mc").unlink(missing_ok=True)
+            component = "Face.mc" if kind == "watchface" else "Vertical.mc"
+            code = (HERE / "watch" / component).read_text()
+            if product == "face12":
+                code = code.replace(
+                    't.hour.format("%02d")', "((t.hour+11)%12+1).toString()"
+                ).replace(
+                    'd.day_of_week+" "',
+                    '(t.hour<12 ? "AM  " : "PM  ")+d.day_of_week+" "',
+                )
+            if product == "field10":
+                code = code.replace(">30000", ">10000")
+            (src / component).write_text(code)
+        else:
+            if product != "run":
+                sport = "ALPINE_SKIING" if product == "ski" else "RUNNING"
+                sub = "BACKCOUNTRY" if product == "ski" else "TRAIL"
+                url = "skimo" if product == "ski" else "mountainrun"
+                cloud = (
+                    cloud.replace("new CloudMap()", "new Alpine()")
+                    .replace('sport="run"', f'sport="{product}"')
+                    .replace('"Tile Run"', f'"{title}"')
+                    .replace('"pikos.org/tilerun"', f'"pikos.org/{url}"')
+                )
+                base = base.replace(
+                    ':name=>"Tile Run",:sport=>Activity.SPORT_RUNNING',
+                    f':name=>"{title}",:sport=>Activity.SPORT_{sport},:subSport=>Activity.SUB_SPORT_{sub}',
+                )
+                base = base.replace(
+                    "pending=[]; data=null;", "pending=[]; data=null; shade=null;"
+                ).replace("var canvas,", "var shade,canvas,")
+                base = base.replace(
+                    "data=loadTile(tile[0]);",
+                    "if (!paint(pen,tile,span)) { break; } budget-=340; data=loadTile(tile[0]);",
+                )
+                base = base.replace(
+                    "    function vectors(",
+                    "    function paint(dc,t,s) {return true;}\n    function vectors(",
+                )
+                base = base.replace(
+                    "if (polygon!=null) { pen.fillPolygon",
+                    "if (polygon!=null && !hasLayer()) { pen.fillPolygon",
+                ).replace(
+                    "    function paint(",
+                    "    function hasLayer(){return false;}\n    function paint(",
+                )
+                alpine = (
+                    (HERE / "watch/Alpine.mc")
+                    .read_text()
+                    .replace("var shade=null,shadePos", "var shadePos")
+                )
+                if touch:
+                    alpine = (
+                        alpine.replace("BACK page", "Tap low")
+                        .replace("BACK saves", "Hold saves")
+                        .replace("BACK exits", "Tap exits")
+                        .replace('"START"', '"Tap top"')
+                    )
+                (src / "Alpine.mc").write_text(alpine)
+            (src / "TileRun.mc").write_text(base)
+            (src / "Cloud.mc").write_text(cloud)
         fd = os.memfd_create("sign")
         try:
             os.write(fd, key)
@@ -139,10 +265,19 @@ def build(model):
             os.close(fd)
         dest = HERE / "downloads" / model
         dest.mkdir(exist_ok=True, parents=True)
-        shutil.copy(out / "TRSYNC.PRG", dest)
+        shutil.copy(out / "TRSYNC.PRG", dest / (binary + ".PRG"))
 
 
 if __name__ == "__main__":
     key = signing_key(STATE)
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(build, sys.argv[1:] or MODELS))
+        list(
+            pool.map(
+                build,
+                [
+                    (p, m)
+                    for p in os.environ.get("PRODUCTS", ",".join(PRODUCTS)).split(",")
+                    for m in (sys.argv[1:] or MODELS)
+                ],
+            )
+        )

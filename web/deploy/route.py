@@ -11,7 +11,16 @@ def get(url):
         return json.load(r)
 
 
-paths = ["/tilerun", "/tilerun/*"]
+paths = [
+    "/tilerun",
+    "/tilerun/*",
+    "/skimo",
+    "/skimo/",
+    "/mountainrun",
+    "/mountainrun/",
+    "/garmin",
+    "/garmin/",
+]
 for name, server in get(base).items():
     for i, route in enumerate(server["routes"]):
         if not any("pikos.org" in m.get("host", []) for m in route.get("match", [])):
@@ -21,6 +30,23 @@ for name, server in get(base).items():
                 continue
             url = f"{base}{name}/routes/{i}/handle/{j}/routes/"
             routes = get(url)
+            for existing in routes:
+                if existing.get("@id") == "tilerun":
+                    if existing["match"][0]["path"] != paths:
+                        if (
+                            existing["handle"][0]["upstreams"][0]["dial"]
+                            != "127.0.0.1:18774"
+                        ):
+                            raise SystemExit("Unexpected route")
+                        req = Request(
+                            "http://localhost:2019/id/tilerun/match/0/path",
+                            method="PATCH",
+                            data=json.dumps(paths).encode(),
+                            headers={"Content-Type": "application/json"},
+                        )
+                        with urlopen(req, timeout=15) as r:
+                            assert r.status == 200
+                    quit()
             if any(
                 any(
                     p.startswith("/tilerun")

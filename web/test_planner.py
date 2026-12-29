@@ -1,0 +1,84 @@
+"""Use disposable accounts and synthetic test points against the live web service."""
+
+import secrets
+import requests
+from pathlib import Path
+
+base = "https://pikos.org/tilerun/"
+
+
+def call(s, action, status=200, **params):
+    r = s.post(
+        base + "api/" + action,
+        json=params,
+        headers={"Origin": "https://pikos.org"},
+        timeout=25,
+    )
+    assert r.status_code == status, (action, r.status_code)
+    return r.json()
+
+
+def test():
+    a, b = requests.Session(), requests.Session()
+    try:
+        for s in (a, b):
+            call(
+                s,
+                "register",
+                name="test_" + secrets.token_hex(10),
+                password=secrets.token_hex(24),
+            )
+        dev = call(requests, "device", op="pair")
+        call(a, "pair", code=dev["code"])
+
+        def plan(sport, **params):
+            return call(
+                requests, "device", op="plan", token=dev["token"], sport=sport, **params
+            )
+
+        assert plan("run")["status"] == "gps"
+        assert not plan("run", x=65536, y=65536)["pinned"]
+        area = dict(x=72448, y=29600)
+        px = area["x"] * 256 + 200
+        py = area["y"] * 256 + 200
+        t = call(a, "trip-add", title="Test", points=[[px, py], [px + 50, py + 50]])[
+            "id"
+        ]
+        assert call(b, "trip", id=t)["points"] is None
+        call(b, "plan", 400, sport="ski", trip=t, **area)
+        call(a, "plan", 400, sport="ski", trip=t, x=8, y=8)
+        call(a, "plan", sport="ski", trip=t, terrain=1, **area)
+        p = plan("ski")
+        assert (
+            p["pinned"] and p["path"] == [[200, 200], [250, 250]] and p["terrain"] == 1
+        )
+        assert plan("mountain")["status"] == "gps"
+        call(a, "plan", sport="mountain", terrain=2)
+        assert plan("mountain", **area)["terrain"] == 2
+        call(a, "plan", sport="run", **area)
+        assert plan("run", x=8, y=8)["x"] == area["x"]
+        call(a, "plan", sport="run")
+        assert plan("run", x=8, y=8)["x"] == 8
+        call(a, "trip-remove", id=t)
+        assert "path" not in plan("ski")
+        for terrain in (1, 2):
+            call(a, "preview", terrain=terrain, **area)
+        print("GPS, pinned maps, private GPX, mode isolation and route removal passed")
+    finally:
+        for s in (a, b):
+            if s.cookies:
+                call(s, "delete")
+
+
+if __name__ == "__main__":
+    test()
+    for path in ("garmin", "skimo", "mountainrun", "tilerun"):
+        assert requests.get("https://pikos.org/" + path, timeout=10).status_code == 200
+    for file in Path(__file__).parent.glob("downloads/*/*.PRG"):
+        assert (
+            requests.get(
+                base + "downloads/" + file.parent.name + "/" + file.name, timeout=10
+            ).content
+            == file.read_bytes()
+        )
+    print("Published pages and downloads verified")

@@ -1,4 +1,6 @@
 mod google;
+mod planner;
+mod strava;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
     body::Bytes,
@@ -136,6 +138,9 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     if op == "check" {
         return Ok(Json(json!({"status":"linked"})).into_response());
     }
+    if op == "plan" {
+        return planner::watch(&c, u, v);
+    }
     if op == "push" {
         if insert(&mut c, u, &v["keys"]).is_err() {
             return Ok(fail(400, "Invalid tiles or account limit reached"));
@@ -150,29 +155,19 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     let (Some(x), Some(y)) = (coord("x"), coord("y")) else {
         return Ok(fail(400, "Invalid region"));
     };
-    if op == "roads" {
+    if matches!(op, "roads" | "terrain" | "dem") {
+        let prefix = match op {
+            "terrain" => "terrain-",
+            "dem" => "dem-",
+            _ => "",
+        };
         let page = v["page"].as_u64().unwrap_or(0);
-        let path = format!("cache/{x}-{y}/{page}.json");
+        let path = format!("cache/{prefix}{x}-{y}/{page}.json");
         if let Ok(bytes) = std::fs::read(path) {
             return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
         }
-        if page == 0 && std::env::var_os("TILERUN_ROADS").is_some() {
-            Command::new("flock")
-                .args([
-                    "-n",
-                    "cache/lock",
-                    "timeout",
-                    "170",
-                    ".venv/bin/python",
-                    "worker.py",
-                    "roads",
-                    &x.to_string(),
-                    &y.to_string(),
-                ])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map(|mut p| std::thread::spawn(move || p.wait()))?;
+        if page == 0 {
+            planner::build_map(op, x, y);
         }
         return Ok(Json(json!({"status":"building"})).into_response());
     }
@@ -284,6 +279,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         return Ok(fail(401, "Sign in first"));
     };
     let result = match action {
+        "strava-start" | "strava-import" => return strava::handle(&mut c, u, &t, action, &v),
         "logout" => {
             c.execute("DELETE FROM sessions WHERE token=?", [t])?;
             return Ok(cookie("", 0));
@@ -320,7 +316,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 [u],
                 |r| r.get(0),
             )?;
-            json!({"name":name,"devices":devices,"cells":cells,"google":google})
+            json!({"name":name,"devices":devices,"cells":cells,"google":google,"strava":strava::enabled()})
         }
         _ if import => {
             let Ok(keys) = worker(action, &data) else {
@@ -334,7 +330,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             };
             json!({"added":n})
         }
-        _ => return Ok(fail(404, "Not found")),
+        _ => return planner::browser(&c, u, action, &v),
     };
     Ok(Json(result).into_response())
 }
@@ -398,7 +394,7 @@ async fn home() -> impl IntoResponse {
         })
         .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
         .unwrap_or_default();
-    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
+    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
 }
 
 #[tokio::main]
@@ -416,6 +412,12 @@ async fn main() -> Result<()> {
             get(|| async { Redirect::permanent("/tilerun/") }),
         )
         .route("/tilerun/", get(home))
+        .route("/skimo", get(home))
+        .route("/skimo/", get(home))
+        .route("/mountainrun", get(home))
+        .route("/mountainrun/", get(home))
+        .route("/garmin", get(home))
+        .route("/garmin/", get(home))
         .nest_service("/tilerun/assets", ServeDir::new("assets"))
         .nest_service("/tilerun/downloads", ServeDir::new("downloads"))
         .route("/tilerun/api/{action}", post(api))
@@ -425,7 +427,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-const CLEANUP:&str="DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
+const CLEANUP:&str="DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
 fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
@@ -434,6 +436,8 @@ fn initialize(c: &Connection) -> Result<()> {
  CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
 
     c.execute_batch(google::SCHEMA)?;
+    c.execute_batch(planner::SCHEMA)?;
+    c.execute_batch(strava::SCHEMA)?;
     // Upgrade active legacy links without reactivating expired credentials.
     c.execute(
         "UPDATE devices SET expires=NULL WHERE uid IS NOT NULL AND expires>unixepoch()",

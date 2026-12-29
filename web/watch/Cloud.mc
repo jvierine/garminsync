@@ -30,20 +30,52 @@ class CloudRun extends TileRun {
 }
 
 class CloudMap extends RunMap {
-    var offline=false;
+    var sport="run",offline=false,pinned=false,planning=false,waitGPS=false;
+    var path,spots,terrain=0,terrainReady=false,layerPage=0,layerTries=0,layerTag="";
+    var blank=false,requestedAt=0;
+    var lastMove=0,needGrid=false,planData;
+    function sameTerrain() { return layerTag.equals(terrain.toString()+"-"+atlas[0][0]+"-"+atlas[1][0]); }
+    function resetPages() {
+        page=0;tries=0;layerPage=0;layerTries=0;terrainReady=false;roads=false;
+    }
+    function restorePlan(p) {
+        pinned=p["pinned"]==true;
+        path=p["path"];spots=p["spots"];terrain=p["terrain"];
+        if (terrain==null) {terrain=0;}
+    }
     var timer,token,code,phase="Connecting",busy=false,ready=false;
-    var requested=false,queue=[],batch=0,rx,ry,page=0,tries=0,roads=false;
+    var queue=[],batch=0,rx,ry,page=0,tries=0,roads=false;
+    // Multiple offline activities can exceed one Object Store value.
+    function saveQueue() {
+        var prev=Store.getValue("pendingCount") as Lang.Number or Null;
+        var n=0;
+        for (var start=0;start<queue.size();start+=100) {
+            var stop=start+100;
+            Store.setValue("pending"+n,queue.slice(start,stop>queue.size() ? queue.size() : stop));
+            n++;
+        }
+        Store.setValue("pendingCount",n);
+        Store.deleteValue("queue");
+        if (prev!=null) {
+            for (var j=n;j<prev;j++) { Store.deleteValue("pending"+j); }
+        }
+    }
     function initialize() {
         RunMap.initialize();
         token=Store.getValue("token");
         code=Store.getValue("code");
         var q=Store.getValue("queue") as Lang.Array or Null;
         if (q!=null) { queue=q; }
+        var count=Store.getValue("pendingCount") as Lang.Number or Null;
+        if (count!=null) {
+            queue=[];
+            for (var i=0;i<count;i++) {queue.addAll(Store.getValue("pending"+i));}
+        }
         timer=new Timer.Timer();
         timer.start(method(:sync),500,false);
     }
     function send(op,args) {
-        busy=true;
+        busy=true;requestedAt=System.getTimer();
         args["op"]=op;
         if (token!=null) { args["token"]=token; }
         Net.makeWebRequest("https://pikos.org/tilerun/api/device",args,{
@@ -52,7 +84,7 @@ class CloudMap extends RunMap {
             :responseType=>Net.HTTP_RESPONSE_CONTENT_TYPE_JSON},method(:response));
     }
     function sync() as Void {
-        if (busy || session!=null) { return; }
+        if (busy || (session!=null && blank)) { return; }
         timer.stop();
         if (token==null) { send("pair",{}); }
         else if (code!=null) { send("check",{}); }
@@ -60,10 +92,18 @@ class CloudMap extends RunMap {
             phase="Sending tiles";
             batch=queue.size()>70 ? 70 : queue.size();
             send("push",{"keys"=>queue.slice(0,batch)});
-        } else if (!saved && rx!=null && !requested) {
-            requested=true;
+        } else if (!saved && !planning && (!waitGPS || rx!=null)) {
+            planning=true;phase="Checking map";
+            var args={"sport"=>sport};
+            if (rx!=null) {args["x"]=rx;args["y"]=ry;}
+            send("plan",args);
+        } else if (!saved && needGrid) {
+            needGrid=false;
+
             phase="Syncing grid";
-            send("pull",{"x"=>rx,"y"=>ry});
+            send("pull",{"x"=>planData["x"],"y"=>planData["y"]});
+        } else if (!saved && ready && terrain!=0 && !terrainReady && layerTries<8) {
+            send(terrain==1 ? "terrain" : "dem",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>layerPage});
         } else if (!saved && ready && !roads && tries<6) {
             send("roads",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>page});
         } else if (!ready && !saved) { phase="Waiting for GPS"; }
@@ -71,19 +111,29 @@ class CloudMap extends RunMap {
     }
     function response(rc as Lang.Number,d as Lang.Dictionary or Lang.String or Lang.ByteArray or Toybox.PersistedContent.Iterator or Null) as Void {
         busy=false;
+        if (blank && session!=null) { return; }
+        if (blank && saved && (token==null || code!=null)) {return;}
         if (rc!=200 || !(d instanceof Lang.Dictionary)) {
+            if (!ready) { planning=false; }
             phase=saved ? "Queued" : "Offline · retry";
             offline=true;
             if (!saved && !ready && code==null && queue.size()==0 && Store.getValue("region")!=null) {
                 var reg=Store.getValue("region") as Lang.Array or Null;
                 var rows=Store.getValue("first") as Lang.Array or Null;
                 rows.addAll(Store.getValue("last"));
+                var p=Store.getValue("plan");
+                if (p!=null) { restorePlan(p);path=Store.getValue("track");
+                    if (path!=null && Store.getValue("track2")!=null) {path.addAll(Store.getValue("track2"));}
+                    spots=Store.getValue("spots"); }
+                planning=true;
                 install(reg[0],reg[1],rows,reg[2]);
-                requested=true;
+
             }
+            if (!saved && !ready && rx!=null) { emptyGrid(); }
             Ui.requestUpdate();
             return;
         }
+        if (saved && queue.size()>0 && !d["status"].equals("saved") && !d["status"].equals("expired")) { sync();return; }
         offline=false;
         var status=d["status"];
         if (d["code"]!=null) {
@@ -94,17 +144,43 @@ class CloudMap extends RunMap {
         } else if (status.equals("pending")) {
             timer.start(method(:sync),5000,false);
         } else if (status.equals("expired")) {
+            var unpaired=code!=null;
             Store.clearValues();
-            token=null; code=null; queue=[]; ready=false; requested=false;
+            if (unpaired) {saveQueue();}
+            token=null; code=null; if (!unpaired) {queue=[];} ready=false; planning=false;waitGPS=false;
             phase="Link expired";
         } else if (status.equals("linked")) {
             Store.deleteValue("code"); code=null; sync();
         } else if (status.equals("saved")) {
             queue=queue.slice(batch,queue.size());
-            Store.setValue("queue",queue);
+            saveQueue();
             phase="Synced"; sync();
+        } else if (status.equals("gps")) {
+            waitGPS=true;planning=false;phase="Waiting for GPS";
+            if (rx!=null) {sync();}
+        } else if (status.equals("plan")) {
+            planData=d;
+            needGrid=true;
+            sync();
+        } else if (status.equals("terrain")) {
+            try {
+                for (var k=0;k<d["rows"].size();k++) {
+                    var item=d["rows"][k];
+                    Store.setValue("h"+item[0],[layerTag,item[1]]);
+                }
+                if (d["more"]) { layerPage++; }
+                else { terrainReady=true;Store.setValue("terrain",layerTag);cacheArea=-1; }
+            } catch (err) { layerTries=8; }
+            timer.start(method(:sync),250,false);
         } else if (status.equals("ok")) {
+            resetPages();
+            blank=false;restorePlan(planData);
+            planData=null;
             Store.deleteValue("region");
+            Store.setValue("plan",{"pinned"=>pinned,"terrain"=>terrain});
+            if (path!=null) {var split=path.size()<120 ? path.size() : 120;
+                Store.setValue("track",path.slice(0,split));Store.setValue("track2",path.slice(split,path.size()));} else {Store.deleteValue("track");}
+            if (spots!=null) {Store.setValue("spots",spots);} else {Store.deleteValue("spots");}
             Store.setValue("first",d["bits"].slice(0,48));
             Store.setValue("last",d["bits"].slice(48,96));
             Store.setValue("region",[d["x"],d["y"],d["large"]]);
@@ -112,8 +188,13 @@ class CloudMap extends RunMap {
             sync();
         } else if (status.equals("building")) {
             if (saved) { sync(); return; }
-            tries++;
-            timer.start(method(:sync),15000,false);
+            if (terrain!=0 && !terrainReady && layerTries<8) {
+                layerTries++;
+                timer.start(method(:sync),4000,false);
+            } else {
+                tries++;
+                timer.start(method(:sync),15000,false);
+            }
         } else if (status.equals("roads")) {
             if (saved) { sync(); return; }
             try {
@@ -133,7 +214,9 @@ class CloudMap extends RunMap {
         bits=atlas[2]; large=atlas[3]; cacheArea=-1;
         var reg=Store.getValue("roads") as Lang.Array or Null;
         roads=reg!=null && reg[0]==a && reg[1]==b;
-        ready=true; outside=true;
+        layerTag=terrain.toString()+"-"+a+"-"+b;
+        terrainReady=layerTag.equals(Store.getValue("terrain"));
+        ready=true; outside=true;lastMove=System.getTimer();
     }
     function loadTile(id) {
         var entry=Store.getValue("v"+id) as Lang.Array or Null;
@@ -146,18 +229,41 @@ class CloudMap extends RunMap {
         var t=n.toNumber()/8*8-48;
         return t<0 ? 0 : (t>130976 ? 130976 : t);
     }
+    function emptyGrid() {
+        if (rx==null) {return;}
+        blank=true;offline=true;planning=true;pinned=false;
+        timer.stop();
+        var a=makeAtlas();
+        terrain=0;path=null;spots=null;
+        install(rx,ry,a[2][0],a[3][0]);
+    }
     function updatePosition(ll,now) {
-        if (rx==null) {
+        if (ready) { RunMap.updatePosition(ll,now); }
+        if (rx==null || (ready && !pinned && good && !busy && (outside || x<10 || y<10 || x>86 || y>86) && (lastMove==0 || now-lastMove>60000))) {
+            if (rx!=null) { lastMove=now;planning=false; }
             rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
             ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
-            if (token!=null && code==null && !ready) { sync(); }
+            if (token!=null && code==null && !planning) { sync(); }
         }
-        if (ready) { RunMap.updatePosition(ll,now); }
+        if (!ready && offline && rx!=null) {emptyGrid();}
+        if (ready) {
+            if (outside && !pinned && (offline || blank) && !busy) {
+                rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
+                ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
+                emptyGrid();RunMap.updatePosition(ll,now);
+            }
+        }
     }
     function toggle() {
         if (saved) { System.exit(); return; }
+        if (!ready && good && rx!=null && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000))) {
+            emptyGrid();Ui.requestUpdate(); return;
+        }
+        if (ready && outside && session==null && good && !busy && sport.equals("run") && rx!=null) {
+            emptyGrid();Ui.requestUpdate();return;
+        }
         if (!ready || (outside && session==null)) {
-            if (!busy) { requested=false; sync(); }
+            if (!busy) {  planning=false; sync(); }
             return;
         }
         RunMap.toggle();
@@ -166,20 +272,29 @@ class CloudMap extends RunMap {
         if (session==null) { return; }
         RunMap.finish();
         if (saved) {
-            queue=fresh.keys();
-            Store.setValue("queue",queue);
+            var merged={};
+            for (var j=0;j<queue.size();j++) {merged[queue[j]]=true;}
+            var hits=fresh.keys();
+            for (var k=0;k<hits.size();k++) {merged[hits[k]]=true;}
+            queue=merged.keys();
+            saveQueue();
             if (queue.size()>0) { Store.deleteValue("region"); }
             phase=queue.size()>0 ? "Queued" : "No new tiles";
-            if (!busy) { timer.start(method(:sync),300,false); }
+            if (!busy && token!=null && code==null) { timer.stop();timer.start(method(:sync),300,false); }
         }
     }
     function onUpdate(dc) {
         if (saved || ready || about) {
             RunMap.onUpdate(dc);
-            if (ready && !saved && !about && session==null && !outside) {
+            if (blank && session!=null && session.isRecording() && !about) {
+                dc.setColor(0x003a26,0x003a26);
+                dc.fillRectangle(0,0,dc.getWidth(),38*dc.getHeight()/390);
+                label(dc,24,G.FONT_XTINY,"RUN · EST.",0xffcc43);
+            }
+            if (ready && !saved && !about && session==null) {
                 dc.setColor(0x061116,0x061116);
                 dc.fillRectangle(0,347*dc.getHeight()/390,dc.getWidth(),dc.getHeight());
-                label(dc,361,G.FONT_XTINY,offline ? "Offline grid" : (roads ? "Map ready" : (tries>=6 ? "Grid only" : "Loading roads")),0x9caeb6);
+                label(dc,361,G.FONT_XTINY,blank ? "No history" : offline ? "Offline grid" : (roads ? "Map ready" : (tries>=6 ? "Grid only" : "Loading roads")),0x9caeb6);
             }
             return;
         }
@@ -188,6 +303,6 @@ class CloudMap extends RunMap {
         label(dc,139,G.FONT_XTINY,"pikos.org/tilerun",G.COLOR_WHITE);
         label(dc,198,G.FONT_MEDIUM,code!=null ? code : phase,0xffdf30);
         label(dc,254,G.FONT_XTINY,code!=null ? "Enter code online" : "Garmin Connect",G.COLOR_WHITE);
-        label(dc,289,G.FONT_XTINY,code!=null ? "Valid 10 min" : "START retries",0x9caeb6);
+        label(dc,289,G.FONT_XTINY,good && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000)) ? "START offline" : (code!=null ? "Valid 10 min" : "START retries"),0x9caeb6);
     }
 }

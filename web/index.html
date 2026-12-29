@@ -4,18 +4,43 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tile Run · Explore on Garmin</title>
-    <link rel="stylesheet" href="assets/leaflet.css" />
-    <link rel="stylesheet" href="assets/main.css?v=2" />
-    <script defer src="assets/leaflet.js"></script>
-    <script defer src="assets/app.js?v=2"></script>
+    <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=6" />
+    <script defer src="/tilerun/assets/leaflet.js"></script>
+    <script defer src="/tilerun/assets/app.js?v=6"></script>
+    <script defer src="/tilerun/assets/planner.js?v=6"></script>
   </head>
   <body>
     <header>
-      <a class="brand" href="./"><i></i>Tile Run</a
+      <a class="brand" href="/garmin"><i></i>Pikos</a
       ><span class="pill">BETA</span><span class="space"></span
       ><!--donate--><button id="account">Sign in</button>
     </header>
     <main>
+      <nav class="row" id="apps">
+        <a href="/garmin">All apps</a><a href="/tilerun/">Tile Run</a
+        ><a href="/skimo">Skimo</a><a href="/mountainrun">Mountain Run</a
+        ><a href="/garmin#extras">Faces &amp; fields</a>
+      </nav>
+      <section id="catalog" hidden>
+        <small>PIKOS / GARMIN CONNECT IQ</small>
+        <h1>Pick your activity.</h1>
+        <div class="products">
+          <a href="/tilerun/"
+            ><small>01 / RUN</small>
+            <h3>Tile Run</h3>
+            Explore missing tiles. Sync your coverage.</a
+          ><a href="/skimo"
+            ><small>02 / SKI</small>
+            <h3>Skimo</h3>
+            Plan a tour. Track ascent, descent and vertical rate.</a
+          ><a href="/mountainrun"
+            ><small>03 / TRAIL</small>
+            <h3>Mountain Run</h3>
+            Run with a GPX route, elevation and slope map.</a
+          >
+        </div>
+      </section>
       <section id="dashboard" hidden>
         <div class="row">
           <div>
@@ -41,7 +66,71 @@
             <option value="1">Minis</option>
           </select>
         </div>
+        <div id="planTools" class="row tools">
+          <button id="pick">Select watch area</button
+          ><button id="auto">Auto GPS</button>
+          <select id="terrain" aria-label="Terrain layer" hidden>
+            <option value="0">No terrain overlay</option>
+            <option value="1">Norway · NVE slope + runout</option>
+            <option value="2">Worldwide · estimated slope</option>
+          </select>
+          <button class="primary" id="savePlan">Save for watch</button>
+        </div>
+        <p id="planState" role="status"></p>
         <div id="map"></div>
+        <p id="layerStatus" role="status"></p>
+        <p id="terrainLegend" hidden></p>
+        <section id="tours" hidden>
+          <p class="warning">
+            <strong>Planning aid only.</strong> Map gaps and unmarked hazards
+            are possible. Avalanches can travel beyond shaded areas. Check
+            current conditions and the
+            <a href="https://www.varsom.no/snoskred/"
+              >local avalanche bulletin</a
+            >. Neither an empty area nor a GPX track indicates safe travel.
+          </p>
+          <div class="columns">
+            <article>
+              <small>PRIVATE LIBRARY</small>
+              <h3>GPX trips</h3>
+              <p>
+                Choose one continuous track or route. Watch previews use up to
+                240 points. Keep the original for navigation.
+              </p>
+              <label class="button"
+                >Add GPX<input hidden type="file" id="gpx" accept=".gpx"
+              /></label>
+              <select id="trips" aria-label="GPX trip"></select
+              ><button id="deleteTrip">Delete trip</button>
+            </article>
+            <article>
+              <small>COMMUNITY / UNVERIFIED</small>
+              <h3>Danger spots</h3>
+              <p>
+                Tap a pink marker to confirm or dispute it. Reports are shared
+                with signed-in users for 30 days. Up to 100 recent spots per
+                area.
+              </p>
+              <select id="kind" aria-label="Danger type">
+                <option value="1">C · Cornice</option>
+                <option value="2">V · Crevasse</option>
+                <option value="3">R · Rockfall</option>
+                <option value="4">! · Other hazard</option>
+              </select>
+              <button id="reportSpot">Mark on map</button>
+              <p id="spotState"></p>
+            </article>
+          </div>
+          <p>
+            NVE /
+            <a
+              href="https://www.varsom.no/snoskred/snoskredskolen/skredterreng/bratthet-og-utlopsomradekart/"
+              >Varsom terrain guide</a
+            >
+            · Mapzen Terrain Tiles on AWS ·
+            <a href="/tilerun/assets/terrain-credits.txt">Elevation sources</a>
+          </p>
+        </section>
         <p id="legend"></p>
         <div class="columns">
           <article>
@@ -56,17 +145,32 @@
                 hidden
                 id="files"
                 type="file"
-                accept=".kml,.gpx,.fit"
+                accept=".kml,.gpx,.fit,.gz"
                 multiple
             /></label>
+            <label class="button"
+              >Import an activity folder<input
+                id="folder"
+                hidden
+                type="file"
+                webkitdirectory
+                multiple
+            /></label>
+            <button hidden id="strava">Connect with Strava</button>
+            <p id="cloudInfo">
+              Choose GARMIN/ACTIVITY or the extracted Strava activities folder.
+              Only FIT and GPX files, including gzip versions, are sent for
+              import. Cloud history requires separate provider access.
+            </p>
             <p id="report" role="status"></p>
           </article>
           <article>
             <small>02 / WATCH</small>
             <h3>Link a Garmin</h3>
             <p>
-              Open Tile Run Sync with Garmin Connect running on your phone.
-              Enter the watch code within 10 minutes. Your watch stays linked until you unlink it or delete your account.
+              Open the selected app with Garmin Connect running on your phone.
+              Enter the watch code within 10 minutes. Your watch stays linked
+              until you unlink it or delete your account.
             </p>
             <form id="pair">
               <input
@@ -99,7 +203,7 @@
         <div class="preview">
           <img
             alt="Tile Run watch map showing the nearest unvisited mini in yellow"
-            src="assets/watch.png"
+            src="/tilerun/assets/watch.png"
           /><span>MINI VIEW</span>
         </div>
       </section>
@@ -131,7 +235,7 @@
               class="button primary"
               id="downloadPrg"
               download="TRSYNC.PRG"
-              href="downloads/fr165/TRSYNC.PRG"
+              href="/tilerun/downloads/fr165/TRSYNC.PRG"
               >Download TRSYNC.PRG ↓</a
             >
             <p id="controls"></p>
@@ -154,37 +258,79 @@
           </ol>
         </div>
       </section>
+      <section id="extras" hidden>
+        <div class="columns">
+          <article>
+            <small>WATCH FACE</small>
+            <h3>Pikos Time</h3>
+            <p>Local date, time and battery. Choose your format.</p>
+            <label
+              >Time format<select id="clockFormat">
+                <option value="PIKOTIME">24 hour</option>
+                <option value="PIKO12">12 hour · AM / PM</option>
+              </select></label
+            >
+            <a class="button primary" id="face">Download PIKOTIME.PRG</a>
+          </article>
+          <article>
+            <small>DATA FIELD</small>
+            <h3>Vertical Rate</h3>
+            <p>
+              Signed climb or descent in metres per hour. Add to a native
+              activity screen.
+            </p>
+            <label
+              >Averaging window<select id="windowSize">
+                <option value="VERTICAL">30 seconds</option>
+                <option value="VERT10">10 seconds</option>
+              </select></label
+            >
+            <a class="button primary" id="field">Download VERTICAL.PRG</a>
+          </article>
+        </div>
+        <p>
+          Install via USB into GARMIN/APPS. These standalone downloads work
+          without an account. Install one preset per app. Replacing a preset
+          requires a new download.
+        </p>
+      </section>
       <details>
         <summary>How coverage and maps work</summary>
         <p>
           Each large tile contains 8 × 8 minis. The watch checks each size
           independently and asks you to run 5 m inside the boundary. FIT and GPX
           imports count recorded GPS points. Squadrats KML imports use exported
-          coverage. Tile Run is independent of Squadrats, Garmin and Strava.
+          coverage. The watch marks offline estimates with RUN · EST. Tap START
+          offline once to prepare a blank map, then START to record. Tile Run is
+          independent of Squadrats, Garmin and Strava.
         </p>
         <p>
-          At launch, the watch loads a 96 × 96 mini area around your first GPS
-          fix. Stay inside it to earn credit. Roads are optional and can take a
-          few minutes. Start again with a connection to load another area. Avoid
-          relying on this beta for navigation.
+          Save one 96 × 96 mini region per activity, or leave Auto GPS enabled
+          to follow your position with a connected phone. Open the watch app to
+          sync. Allow time for roads and terrain to load before disconnecting.
+          Without history, Tile Run starts with an empty grid. Provisional
+          counts may include old tiles until sync. Repeated tiles count once in
+          your account.
         </p>
       </details>
       <details>
         <summary>Privacy and account settings</summary>
         <p>
-          Tile Run stores your username, visited tiles and watch links. Custom
-          accounts use a password hash. Google sign-in stores a hash of your
-          Google account ID. We do not save your Google password, email address
-          or profile. Tile locations can reveal where you live. The watch sends
-          a grid area and earned cells. Imports are processed in memory and the
-          original activity files are discarded. OpenStreetMap serves browser
-          map tiles and Overpass receives road area queries. Use a unique
-          password and keep it safe. There is no email recovery.
+          Pikos stores your selected areas, simplified GPX trips and community
+          contributions. Danger reports share their type, location and time with
+          other users. Tile Run stores your username, visited tiles and watch
+          links. Custom accounts use a password hash. Google sign-in stores a
+          hash of your Google account ID. We do not save your Google password,
+          email address or profile. Tile locations can reveal where you live.
+          The watch sends a grid area and earned cells. Imports are processed in
+          memory and the original activity files are discarded. OpenStreetMap
+          serves browser map tiles and Overpass receives road area queries. Use
+          a unique password and keep it safe. There is no email recovery.
         </p>
         <button id="remove" hidden>Delete account and coverage</button>
       </details>
       <footer>
-        Tile Run · <a href="https://github.com/jvierine/garminsync">Source</a> ·
+        Pikos · <a href="https://github.com/jvierine/garminsync">Source</a> ·
         Map data ©
         <a href="https://www.openstreetmap.org/copyright"
           >OpenStreetMap contributors</a

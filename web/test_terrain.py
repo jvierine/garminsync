@@ -1,0 +1,44 @@
+"""Terrain classification and watch representation, without network access."""
+
+import base64
+import unittest
+from unittest.mock import patch
+import numpy as np
+import terrain
+
+
+class Terrain(unittest.TestCase):
+    def test_grade(self):
+        # Web Mercator zoom 12, centred on the equator.
+        metres = 40075016.68557849 / 1048576
+        for angle, code in [(0, 0), (26, 1), (31, 2), (36, 3), (42, 4), (55, 5)]:
+            z = np.broadcast_to(
+                np.arange(770) * metres * np.tan(np.radians(angle)), (770, 770)
+            )
+            self.assertTrue((terrain.slope(z, 65488) == code).all())
+
+    def test_packet_roundtrip(self):
+        a = np.random.default_rng(123).integers(0, 9, size=(64, 64), dtype=np.uint8)
+        a[1, :] = 0
+        data = terrain.pack(a)
+        self.assertLess(len(data), 6000)
+        flat = []
+        for b in base64.b64decode(data):
+            n = b % 16 + 1
+            self.assertLessEqual(len(flat) % 64 + n, 64)
+            flat.extend([b // 16] * n)
+        self.assertEqual(flat, a.flatten().tolist())
+
+    def test_nve_palette(self):
+        a = np.zeros((768, 768, 4), dtype=np.int32)
+        for i, c in enumerate(terrain.COLORS[1:], 1):
+            a[0, i] = [c >> 16, (c >> 8) & 255, c & 255, 255]
+        with patch.object(terrain, "image", return_value=a):
+            self.assertEqual(terrain.nve(0, 0)[0, :9].tolist(), list(range(9)))
+            a[1, 1] = [1, 2, 3, 255]
+            with self.assertRaises(ValueError):
+                terrain.nve(0, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

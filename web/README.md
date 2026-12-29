@@ -1,8 +1,26 @@
-# Tile Run Sync
+# Pikos Garmin apps
 
 [Install Tile Run Sync](https://pikos.org/tilerun/) for an account-backed running app. It uses its own Connect IQ ID and TRSYNC.PRG. The original personal USB build stays separate.
 
 Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
+
+## Catalog and map planner
+
+[All apps](https://pikos.org/garmin) has downloads for 12 variants of Forerunner, Venu and vívoactive watches. Select the exact model. Pikos Time has 12 and 24 hour builds. Vertical Rate has 10 and 30 second smoothing presets. Install only one preset per component. All builds are USB sideloads.
+
+* [Tile Run](https://pikos.org/tilerun/) shows missing large tiles and minis.
+* [Skimo](https://pikos.org/skimo) records alpine skiing with the backcountry subtype.
+* [Mountain Run](https://pikos.org/mountainrun) records trail running.
+
+Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
+
+Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and downhill ground speed in km/s and km/h. BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use tap below and vertical swipes. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
+
+### Terrain and reporting
+
+The optional Norwegian layer uses [NVE Bratthet med utløp](https://gis3.nve.no/arcgis/rest/services/wmts/Bratthet_med_utlop_2024/MapServer), simplified to a 768 pixel square. Blue shades show modelled runout. The separate global layer estimates slope from [Mapzen elevation](https://registry.opendata.aws/terrain-tiles/) on a zoom-12 grid with a one-pixel border and latitude-adjusted spacing. See [provider credits](assets/terrain-credits.txt). OpenStreetMap supplies road and trail vectors. Neither model can establish that travel is safe. Missing data, terrain smoothing and outdated reports can hide hazards. Consult current local guidance and the [Varsom bulletin](https://www.varsom.no/snoskred/).
+
+Publishing a report shares its location, type and date. The author can withdraw it. Other users can confirm or dispute it. The watch displays up to 100 reports in the region with C for cornice, V for crevasse, R for rockfall, ! for other hazards and ? for disputed reports. Server reports expire after 30 days. Offline copies reflect the last sync.
 
 ## Sign-in
 
@@ -14,9 +32,15 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
 * The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits newly credited cells on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
-* The grid stays fixed for the session. No credit is earned outside the region. Offline use needs a previously synced region and no pending upload. A run with new cells invalidates the old grid until it syncs again. The watch saves the activity to Garmin separately.
+* If pairing is unavailable, START offline prepares a blank grid once GPS is available. Without usable history every tile begins unvisited. RUN · EST. denotes provisional counts. Credited cells queue across launches and merge on the next connected launch. Server totals deduplicate by cell and level. Pinned maps have fixed extents.
 * FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. There is no automatic cloud history pull.
 * The browser displays OpenStreetMap with Leaflet. The optional Overpass worker builds shared regional vector pages and prioritizes nearby roads. The first request can take several minutes or fail in dense areas. The grid works without roads. Location history is sensitive and the service directory must remain private.
+
+## Provider access
+
+The folder picker supports Garmin ACTIVITY files and extracted Strava activity folders, including .fit.gz and .gpx.gz. The browser decompresses each file before upload. Garmin Connect Mobile transports watch requests. Cloud history via the Garmin Activity API requires onboarding and is not active.
+
+The optional Strava OAuth importer uses an explicit one-time connection and reads up to ten recent runs from the latest 100 activities. Its callback is https://pikos.org/tilerun/ and its requested scope is activity:read. The button stays hidden without an approved client. Supply PIKOS_STRAVA_CLIENT_ID and PIKOS_STRAVA_CLIENT_SECRET in memory from a secret manager. Never store the secret in the repo, settings file or unit. The service does not persist Strava tokens or raw GPS streams. Tests cover point mapping. Live API verification requires provider access.
 
 ## Build and deploy
 
@@ -29,9 +53,9 @@ cargo clippy --release -- -D warnings
 cargo build --locked --release
 ```
 
-Create a private ~/tilerun directory and a .venv there with fitdecode, requests, Pillow, shapely 2 and defusedxml. The worker needs timeout and flock on Linux. The reverse proxy must preserve the /tilerun prefix. The public origin is fixed in the server and watch code.
+Create a private ~/tilerun directory and a .venv there with fitdecode, requests, Pillow, numpy, shapely 2 and defusedxml. The worker needs timeout and flock on Linux. The reverse proxy must preserve the /tilerun prefix. The public origin is fixed in the server and watch code.
 
-Run deploy/publish.sh from web to publish to pikos. It verifies the host, installs the binaries and user systemd units, and preserves tiles.sqlite and settings. The route timer restores the prefix through Caddy's local admin API following a reload. If a permanent Caddyfile route is installed, disable the timer. Back up the database with the SQLite online backup API. Run python smoke.py with requests installed to verify published builds using two disposable test accounts.
+Run deploy/publish.sh from web to publish to pikos. It verifies the host, installs the binaries and user systemd units, and preserves tiles.sqlite and settings. The route timer restores the prefix through Caddy's local admin API following a reload. If a permanent Caddyfile route is installed, disable the timer. Back up the database with the SQLite online backup API. Run cargo test --release and python test_terrain.py locally. Use python smoke.py and python test_planner.py with requests installed to check the live instance. These scripts create and delete temporary accounts.
 
 ## Optional donations
 
