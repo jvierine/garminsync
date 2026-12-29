@@ -42,13 +42,13 @@ fn selected(c: &Connection, u: i64, s: &str) -> Result<Value> {
 pub fn side(v: &Value) -> i64 {
     v["side"]
         .as_i64()
-        .filter(|n| matches!(n, 32 | 64))
+        .filter(|n| matches!(n, 32 | 64 | 768))
         .unwrap_or(96)
 }
 // Keep the original 12 x 12 tile indices, cropping both roads and terrain to
 // the same centred footprint. Estimates and actual transfers use this filter.
 pub fn crop(packet: &mut Value, kind: &str, width: i64) {
-    if width == 96 {
+    if width >= 96 {
         return;
     }
     let n = if matches!(kind, "vterrain" | "vdem") {
@@ -68,6 +68,14 @@ pub fn crop(packet: &mut Value, kind: &str, width: i64) {
 fn spots(c: &Connection, u: i64, x: i64, y: i64, watch: bool) -> Result<Vec<Value>> {
     region_spots(c, u, x, y, watch, 96)
 }
+// The watch renderer uses 96 local units even for the 8x regional overview.
+fn local(value: i64, origin: i64, width: i64) -> i64 {
+    if width == 768 {
+        (value - (origin - 336) * 256) / 8
+    } else {
+        value - origin * 256
+    }
+}
 fn region_spots(
     c: &Connection,
     u: i64,
@@ -83,14 +91,14 @@ fn region_spots(
         c,
         u,
         [left, top, left + width * 256, top + width * 256],
-        watch.then_some((x, y)),
+        watch.then_some((x, y, width)),
     )
 }
 fn query_spots(
     c: &Connection,
     u: i64,
     [left, top, right, bottom]: [i64; 4],
-    origin: Option<(i64, i64)>,
+    origin: Option<(i64, i64, i64)>,
 ) -> Result<Vec<Value>> {
     let mut q=c.prepare("SELECT s.id,s.x,s.y,s.kind,s.created,s.uid=?1,
  coalesce(sum(v.vote=1),0),coalesce(sum(v.vote=-1),0),coalesce(max(CASE WHEN v.uid=?1 THEN v.vote END),0),s.permanent
@@ -119,8 +127,13 @@ fn query_spots(
             r.get(8)?,
             r.get(9)?,
         ];
-        if let Some((x, y)) = origin {
-            out.push(json!([p[1] - x * 256, p[2] - y * 256, p[3], p[7] > 0]));
+        if let Some((x, y, width)) = origin {
+            out.push(json!([
+                local(p[1], x, width),
+                local(p[2], y, width),
+                p[3],
+                p[7] > 0
+            ]));
         } else {
             out.push(json!(p));
         }
@@ -157,14 +170,26 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     let Some((x, y)) = pinned.or(live) else {
         return Ok(Json(json!({"status":"gps","world":world})).into_response());
     };
+    let width = side(&plan);
+    if width == 768 && v["regional"] != true {
+        return Ok(fail(400, "Update Skimo for regional maps"));
+    }
+    let (x, y) = if width == 768 {
+        (x.clamp(336, 130640), y.clamp(336, 130640))
+    } else {
+        (x, y)
+    };
     let mut guide =
         json!({"status":"plan","world":world,"x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
     if s == "ski" {
-        build_map("contours", x, y);
+        build_map("contours", x, y, width);
+        if width == 768 {
+            build_map("roads", x, y, width);
+        }
     }
     if s != "run" {
         guide["terrain"] = json!(plan["terrain"].as_i64().unwrap_or(2));
-        let width = side(&plan);
+
         guide["spots"] = json!(region_spots(c, u, x, y, true, width)?);
         if s == "ski" {
             guide["side"] = json!(width);
@@ -178,8 +203,8 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
                     .iter()
                     .map(|p| {
                         json!([
-                            p[0].as_i64().unwrap() - x * 256,
-                            p[1].as_i64().unwrap() - y * 256
+                            local(p[0].as_i64().unwrap(), x, width),
+                            local(p[1].as_i64().unwrap(), y, width)
                         ])
                     })
                     .collect();
@@ -239,6 +264,12 @@ fn ski_status(c: &Connection, u: i64) -> Result<Value> {
 pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Response> {
     let invalid = || fail(400, "Invalid selection or limit reached");
     let id = v["id"].as_i64().unwrap_or(-1);
+    if side(v) == 768
+        && bounds(v)
+            .is_some_and(|(x, y)| !(336..=130640).contains(&x) || !(336..=130640).contains(&y))
+    {
+        return Ok(invalid());
+    }
     let result = match action {
         "ski-status" => ski_status(c, u)?,
         "planner" => {
@@ -270,15 +301,11 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             let mut partial = false;
             let mut pages = 0;
             for layer in layers {
-                let prefix = if layer == "roads" {
-                    String::new()
-                } else {
-                    format!("{layer}-")
-                };
+                let prefix = cache_prefix(layer, side(v));
                 for page in 0..=576 {
                     let Ok(data) = std::fs::read(format!("cache/{prefix}{x}-{y}/{page}.json"))
                     else {
-                        build_map(layer, x, y);
+                        build_map(layer, x, y, side(v));
                         return Ok(Json(json!({"waiting":true})).into_response());
                     };
                     let mut packet: Value = serde_json::from_slice(&data)?;
@@ -310,10 +337,11 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             } else {
                 "vdem"
             };
-            if let Ok(bytes) = std::fs::read(format!("cache/{kind}-{x}-{y}/preview.json")) {
+            let prefix = cache_prefix(kind, side(v));
+            if let Ok(bytes) = std::fs::read(format!("cache/{prefix}{x}-{y}/preview.json")) {
                 return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
             }
-            build_map(kind, x, y);
+            build_map(kind, x, y, side(v));
             json!({"waiting":true})
         }
         "plan" => {
@@ -372,7 +400,7 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             )?;
             tx.commit()?;
             if let Some((x, y)) = xy {
-                build_map("roads", x, y);
+                build_map("roads", x, y, side(v));
             }
             json!({"ok":true})
         }
@@ -449,17 +477,24 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
     Ok(Json(result).into_response())
 }
 
-pub fn build_map(kind: &str, x: i64, y: i64) {
+pub fn cache_prefix(kind: &str, width: i64) -> String {
+    if width == 768 {
+        format!("region-{kind}-")
+    } else if kind == "roads" {
+        String::new()
+    } else {
+        format!("{kind}-")
+    }
+}
+pub fn build_map(kind: &str, x: i64, y: i64, width: i64) {
     if std::env::var_os("TILERUN_ROADS").is_none() {
         return;
     }
-    let prefix = match kind {
-        "vterrain" => "vterrain-",
-        "contours" => "contours-",
-        "vdem" => "vdem-",
-        "terrain" => "terrain-",
-        "dem" => "dem-",
-        _ => "",
+    let prefix = cache_prefix(kind, width);
+    let worker = if width == 768 {
+        format!("region-{kind}")
+    } else {
+        kind.to_owned()
     };
     if std::path::Path::new(&format!("cache/{prefix}{x}-{y}/0.json")).exists() {
         return;
@@ -472,7 +507,7 @@ pub fn build_map(kind: &str, x: i64, y: i64) {
             "170",
             ".venv/bin/python",
             "worker.py",
-            kind,
+            &worker,
             &x.to_string(),
             &y.to_string(),
         ])
@@ -487,6 +522,32 @@ pub fn build_map(kind: &str, x: i64, y: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn regional_geometry() -> Result<()> {
+        let c = Connection::open_in_memory()?;
+        initialize(&c)?;
+        c.execute_batch("INSERT INTO users(name) VALUES ('a');")?;
+        let (x, y) = (72392, 29624);
+        let plan = json!({"sport":"ski","side":768,"x":x,"y":y,"terrain":1});
+        assert_eq!(browser(&c, 1, "plan", &plan)?.status(), 200);
+        assert_eq!(side(&selected(&c, 1, "ski")?), 768);
+        assert_eq!(watch(&c, 1, &json!({"sport":"ski"}))?.status(), 400);
+        let _ = browser(
+            &c,
+            1,
+            "spot-add",
+            &json!({"sport":"ski","x":(x+368)*256,"y":(y+48)*256,"kind":1}),
+        )?;
+        assert!(region_spots(&c, 1, x, y, true, 96)?.is_empty());
+        assert_eq!(
+            region_spots(&c, 1, x, y, true, 768)?,
+            vec![json!([88 * 256, 48 * 256, 1, false])]
+        );
+        assert_eq!(local((x - 336) * 256, x, 768), 0);
+        assert_eq!(local((x + 432) * 256 - 1, x, 768), 96 * 256 - 1);
+        assert_ne!(cache_prefix("roads", 96), cache_prefix("roads", 768));
+        Ok(())
+    }
     #[test]
     fn compact_maps_and_independent_viewport() -> Result<()> {
         for (kind, n) in [

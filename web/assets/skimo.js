@@ -2,7 +2,7 @@
 let lastArea,
   watchOutline,
   skiPoll = 0;
-const sizeName = { 32: "Small", 64: "Medium", 96: "Large" };
+const sizeName = { 32: "Small", 64: "Medium", 96: "Large", 768: "Regional" };
 const when = (t) => new Date(t * 1000).toLocaleString();
 const memory = (n) => (n / 1048576).toFixed(2) + " MiB";
 function mapWidth(a, side) {
@@ -14,11 +14,16 @@ function mapWidth(a, side) {
   );
 }
 function sizes() {
+  $("regionalHelp").hidden = widthChoice() !== 768;
   const a = area || lastArea;
   for (const option of $("side").options) {
     option.textContent =
       sizeName[option.value] +
-      (a ? " · " + mapWidth(a, Number(option.value)) + " wide" : "");
+      (a
+        ? " · " + mapWidth(a, Number(option.value)) + " wide"
+        : option.value === "768"
+          ? " · 8× Large"
+          : "");
   }
 }
 function skiControls() {
@@ -45,7 +50,7 @@ function skiControls() {
       arm("area");
     }
   };
-  $("side").onchange = () => choose(area, false);
+  $("side").onchange = () => choose(area);
   window.checkDelivery = watchReport;
   watchReport();
   setInterval(() => {

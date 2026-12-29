@@ -43,14 +43,68 @@ def read(kind, raw):
     return cells, parents(cells)
 
 
-def roads(x, y):
+def regional_tiles(x, y):
+    import requests
+    from maps import vector_tiles, AGENT
+    from tracks import grid, degrees
+
+    # Keep the usual 12 x 12 watch grid, at eight times the ground scale.
+    left, top = x - 336, y - 336
+    north, west = degrees(left, top)
+    south, east = degrees(left + 768, top + 768)
+    query = f"""[out:json][timeout:75][bbox:{south:.6f},{west:.6f},{north:.6f},{east:.6f}];
+(way[highway~"^(trunk|primary|secondary|tertiary|unclassified|path|track|bridleway|cycleway|motorway)$"];way[natural=coastline];);out tags geom qt;"""
+    response = requests.get(
+        "https://overpass-api.de/api/interpreter",
+        params={"data": query},
+        headers={"User-Agent": AGENT},
+        timeout=100,
+    )
+    response.raise_for_status()
+    raw = response.json()
+    if raw.get("remark") or not raw.get("elements"):
+        raise ValueError("Incomplete regional OSM response")
+    layers = [[], [], []]
+    for way in raw["elements"]:
+        points = [
+            ((a - left) * 4, (b - top) * 4)
+            for a, b in (grid(p["lat"], p["lon"]) for p in way["geometry"])
+        ]
+        if len(points) < 2:
+            continue
+        road = way["tags"].get("highway")
+        if not road:
+            layers[0].append((points, "#3c95be", 2))
+        elif road in ("path", "track", "bridleway", "cycleway"):
+            layers[2].append((points, "#6bc6ae", 2))
+        else:
+            layers[1].append((points, "#f6ebc9", 4))
+    # Stitch adjacent ways before quantizing. Tiny standalone segments
+    # disappear at this scale and otherwise crowd out longer trails.
+    from shapely import MultiLineString, line_merge, get_parts
+
+    merged = []
+    for layer in layers:
+        if layer:
+            lines = line_merge(MultiLineString([pts for pts, _, _ in layer]))
+            merged.append(
+                [
+                    (list(line.coords), *layer[0][1:])
+                    for line in get_parts(lines)
+                    if line.length >= 1.5
+                ]
+            )
+    return vector_tiles(merged)
+
+
+def roads(x, y, regional=False):
     from maps import render
     import shutil
 
     root = Path("cache")
-    dest = root / f"{x}-{y}"
+    dest = root / (("region-roads-" if regional else "") + f"{x}-{y}")
     now = time.time()
-    stamp = root / "last"
+    stamp = root / ("region.last" if regional else "last")
     if stamp.exists() and now - stamp.stat().st_mtime < 65:
         return
     stamp.touch()
@@ -62,7 +116,9 @@ def roads(x, y):
     import tempfile
 
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        tiles = list(render(Path(tmp), x // 8, y // 8))
+        tiles = list(
+            regional_tiles(x, y) if regional else render(Path(tmp), x // 8, y // 8)
+        )
     pages = [[]]
     size = total = 0
     partial = False
@@ -75,7 +131,7 @@ def roads(x, y):
         end = 0
         while end < len(tile):
             nxt = end + 2 + int.from_bytes(tile[end : end + 2], "big")
-            if nxt > 4500:
+            if nxt > (5500 if regional else 4500):
                 partial = True
                 break
             end = nxt
@@ -94,17 +150,30 @@ def roads(x, y):
     dest.mkdir()
     for i in reversed(range(len(pages))):
         (dest / f"{i}.json").write_text(
-            json.dumps(dict(status="roads", partial=partial, rows=pages[i], more=i + 1 < len(pages)))
+            json.dumps(
+                dict(
+                    status="roads",
+                    partial=partial,
+                    rows=pages[i],
+                    more=i + 1 < len(pages),
+                )
+            )
         )
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("terrain", "dem", "vterrain", "vdem", "contours"):
+    if sys.argv[1].removeprefix("region-") in (
+        "terrain",
+        "dem",
+        "vterrain",
+        "vdem",
+        "contours",
+    ):
         from terrain import generate
 
         generate(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
-    elif sys.argv[1] == "roads":
-        roads(int(sys.argv[2]), int(sys.argv[3]))
+    elif sys.argv[1] in ("roads", "region-roads"):
+        roads(int(sys.argv[2]), int(sys.argv[3]), sys.argv[1] == "region-roads")
     else:
         minis, big = read(sys.argv[1], sys.stdin.buffer.read())
         print(

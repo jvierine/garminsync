@@ -40,7 +40,7 @@ def image(url, side, **params):
         return np.asarray(im.convert("RGBA"), dtype=np.int32)
 
 
-def nve(x, y):
+def nve(x, y, scale=1):
     def m(i):
         return (i / 65536 - 1) * 20037508.342789244
 
@@ -48,7 +48,7 @@ def nve(x, y):
         NVE,
         768,
         f="image",
-        bbox=f"{m(x)},{-m(y + 96)},{m(x + 96)},{-m(y)}",
+        bbox=f"{m(x)},{-m(y + 96 * scale)},{m(x + 96 * scale)},{-m(y)}",
         bboxSR=3857,
         imageSR=3857,
         size="768,768",
@@ -64,28 +64,33 @@ def nve(x, y):
     return out
 
 
-def slope(z, y):
+def slope(z, y, scale=1):
     # A one-pixel halo keeps derivatives continuous across Terrarium boundaries.
     dy, dx = np.gradient(z)
     lat = np.arctan(
-        np.sinh(math.pi * (1 - 2 * (y * 8 + np.arange(768) + 0.5) / 1048576))
+        np.sinh(
+            math.pi * (1 - 2 * (y * 8 / scale + np.arange(768) + 0.5) * scale / 1048576)
+        )
     )
-    metres = 40075016.68557849 / 1048576 * np.cos(lat)
+    metres = 40075016.68557849 * scale / 1048576 * np.cos(lat)
     degrees = np.degrees(
         np.arctan(np.hypot(dx[1:-1, 1:-1], dy[1:-1, 1:-1]) / metres[:, None])
     )
     return np.digitize(degrees, [25, 30, 35, 40, 45]).astype("uint8")
 
 
-def elevation(x, y):
+def elevation(x, y, scale=1):
+    limit = 4096 // scale
+    url = TERRARIUM if scale == 1 else TERRARIUM.rsplit("/", 1)[0] + "/9"
+    x, y = x // scale, y // scale
     x0 = x * 8 - 1
     y0 = y * 8 - 1
     z = np.full((770, 770), np.nan)
     for j in range(y0 // 256, (y0 + 769) // 256 + 1):
         for i in range(x0 // 256, (x0 + 769) // 256 + 1):
-            if j < 0 or j >= 4096:
+            if j < 0 or j >= limit:
                 raise ValueError()
-            tile = image(f"{TERRARIUM}/{i % 4096}/{j}.png", 256)
+            tile = image(f"{url}/{i % limit}/{j}.png", 256)
             if np.any(tile[:, :, 3] != 255):
                 raise ValueError("Elevation gap")
             height = tile[:, :, 0] * 256 + tile[:, :, 1] + tile[:, :, 2] / 256.0 - 32768
@@ -101,8 +106,8 @@ def elevation(x, y):
     return z
 
 
-def dem(x, y):
-    return slope(elevation(x, y), y)
+def dem(x, y, scale=1):
+    return slope(elevation(x, y, scale), y, scale)
 
 
 def pack(a):
@@ -167,10 +172,14 @@ def generate(kind, x, y):
     if dest.exists() or (stamp.exists() and time.time() - stamp.stat().st_mtime < 12):
         return
     stamp.touch()
+    scale = 8 if kind.startswith("region-") else 1
+    if scale == 8:
+        kind = kind.removeprefix("region-")
+        x, y = x - 336, y - 336
     if kind == "contours":
-        return contour_pages(x, y, dest)
+        return contour_pages(x, y, dest, scale)
     vector = kind in ("vterrain", "vdem")
-    a = nve(x, y) if kind in ("terrain", "vterrain") else dem(x, y)
+    a = nve(x, y, scale) if kind in ("terrain", "vterrain") else dem(x, y, scale)
     pages = [[]]
     size = 0
     side = 32 if vector else 64
@@ -231,12 +240,12 @@ def contours(z):
         yield tile, bytes(out)
 
 
-def contour_pages(x, y, dest):
+def contour_pages(x, y, dest, scale=1):
     # Thin dense tiles without cutting a feature. Prioritize index lines.
     pages = [[]]
     size = 0
     partial = False
-    for tile, data in contours(elevation(x, y)):
+    for tile, data in contours(elevation(x, y, scale)):
         if len(data) > 5100:
             parts = []
             pos = 0

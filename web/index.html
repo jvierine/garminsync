@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=28" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=29" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/contours.js?v=28"></script>
-    <script defer src="/tilerun/assets/app.js?v=28"></script>
-    <script defer src="/tilerun/assets/planner.js?v=28"></script>
-    <script defer src="/tilerun/assets/skimo.js?v=28"></script>
-    <script defer src="/tilerun/assets/runner.js?v=28"></script>
-    <script defer src="/tilerun/assets/demo.js?v=28"></script>
+    <script defer src="/tilerun/assets/contours.js?v=29"></script>
+    <script defer src="/tilerun/assets/app.js?v=29"></script>
+    <script defer src="/tilerun/assets/planner.js?v=29"></script>
+    <script defer src="/tilerun/assets/skimo.js?v=29"></script>
+    <script defer src="/tilerun/assets/runner.js?v=29"></script>
+    <script defer src="/tilerun/assets/demo.js?v=29"></script>
   </head>
   <body class="@slug">
     <header>
@@ -112,8 +112,16 @@
               <option value="32">Small</option>
               <option value="64">Medium</option>
               <option value="96" selected>Large</option>
+              <option value="768">Regional</option>
             </select></label
           >
+          <p id="regionalHelp" hidden>
+            Regional overview · Install the latest Skimo first. Around Tromsø
+            this covers about 81 km across. It shows main roads, trails,
+            coastlines and contours. Shading samples roughly every 106 m here
+            and can miss steep slopes and runout zones. Use a smaller map for
+            local detail.
+          </p>
           <p id="fitWarning" hidden class="fitAlert" role="alert"></p>
         </div>
         <div class="row stats">

@@ -26,7 +26,9 @@ Both mountain apps show ascent, descent, signed vertical rate in metres/hour ove
 
 Link Skimo once. Automatic updates are on by default. Open Skimo outdoors with Garmin Connect connected to the internet. The watch requests a map at the GPS fix and refreshes near the boundary while Skimo is open. Before a fix, the saved map opens at its centre without a position marker. A fixed map or GPX stays pinned until you select automatic updates and save. Download before leaving coverage. A new download can replace local layers before all replacements arrive.
 
-Select Small, Medium or Large for a square of 32, 64 or 96 zoom-17 cells. The website estimates the encoded size and displays the last watch report, including storage warnings. Check each layer and the report time. A saved plan is confirmed only after the watch returns its map ID and layer status. Older builds require an update for smaller downloads and confirmation.
+Select Small, Medium or Large for a square of 32, 64 or 96 zoom-17 cells. Regional uses 768 cells per side, approximately 81 km across at Tromsø. Its ground width varies with latitude. Update Skimo before selecting it. The overview includes selected major roads, tracks, trails, coastline and contours. Elevation uses zoom 9. The 768 × 768 terrain sample grid is eight times coarser in each direction than Large. Narrow features and steep slopes can disappear. Use a detailed local map for route decisions.
+
+The website estimates the encoded size and displays the last watch report, including storage warnings. Check each layer and the report time. A saved plan is confirmed only after the watch returns its map ID and layer status. Older builds require an update for smaller downloads and confirmation.
 
 ### Terrain and reporting
 

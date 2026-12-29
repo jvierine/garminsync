@@ -107,6 +107,7 @@ class Alpine extends CloudMap {
         CloudMap.install(a,b,rows,parents);
     }
     function terrainText() {
+        if (mapSide==768 && (terrain==0 || terrainReady)) {return "Regional overview";}
         if (terrain==0) {return "No terrain";}
         if (!terrainReady) {return layerTries>=8 ? "No terrain" : "Loading terrain";}
         if (!good || outside) {return terrain==1 ? "NVE / runout" : "DEM slope";}

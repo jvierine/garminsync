@@ -35,7 +35,7 @@ class CloudMap extends RunMap {
     var contourPage=0,contourTries=0,contourReady=false,contourPartial=false,contourTag="";
     function wantsContours(){return sport.equals("ski") && !contourReady && contourTries<8;}
     var mapSide=96,mapId=null;
-    function border(){return (96-mapSide)/2;}
+    function border(){return mapSide==768 ? 0 : (96-mapSide)/2;}
     function insideTile(id,side) {
         var edge=border()*side/96;
         return id%side>=edge && id%side<side-edge && id/side>=edge && id/side<side-edge;
@@ -110,7 +110,7 @@ class CloudMap extends RunMap {
     function restorePlan(p) {
         pinned=p["pinned"]==true;
         mapId=p["mapId"];
-        mapSide=p["side"]==32 ? 32 : (p["side"]==64 ? 64 : 96);
+        mapSide=p["side"]==768 ? 768 : (p["side"]==32 ? 32 : (p["side"]==64 ? 64 : 96));
         path=p["path"];spots=p["spots"];terrain=p["terrain"];
         if (terrain==null) {terrain=0;}
     }
@@ -164,6 +164,7 @@ class CloudMap extends RunMap {
         reporting=op.equals("report");
         if (sport.equals("ski")) {
             args["side"]=mapSide;
+            if (op.equals("plan")) {args["regional"]=true;}
             if (ready && !blank && mapId!=null && (reporting || args["page"]==0)) {
                 args["cached"]={"id"=>mapId,"roads"=>roads ? (limited ? "partial" : "ready") : (tries>=6 ? "failed" : "pending"),
                     "terrain"=>terrain==0 ? "off" : (terrainReady ? "ready" : (layerTries>=8 ? "failed" : "pending")),
@@ -444,6 +445,13 @@ class CloudMap extends RunMap {
         lastFix=ll;
         if (ready) {
             RunMap.updatePosition(ll,now);
+            if (mapSide==768) {
+                var gx=(ll[1]+180.0d)*131072.0d/360.0d;
+                var gy=(1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d;
+                x=(gx-atlas[0][0]+336).toFloat()/8.0;
+                y=(gy-atlas[1][0]+336).toFloat()/8.0;
+                outside=x<0 || y<0 || x>=96 || y>=96;
+            }
             if (mapSide<96 && (x<border() || y<border() || x>=96-border() || y>=96-border())) {outside=true;}
         }
         // GPS can arrive after the saved map, or move while roads download.

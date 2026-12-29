@@ -215,14 +215,7 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         op,
         "roads" | "terrain" | "dem" | "vterrain" | "vdem" | "contours"
     ) {
-        let prefix = match op {
-            "vterrain" => "vterrain-",
-            "contours" => "contours-",
-            "vdem" => "vdem-",
-            "terrain" => "terrain-",
-            "dem" => "dem-",
-            _ => "",
-        };
+        let prefix = planner::cache_prefix(op, planner::side(v));
         if op == "roads" {
             c.execute("UPDATE deliveries SET received=unixepoch() WHERE token=? AND x=? AND y=? AND received IS NULL",params![t,x,y])?;
         }
@@ -237,7 +230,7 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
             return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
         }
         if page == 0 {
-            planner::build_map(op, x, y);
+            planner::build_map(op, x, y, planner::side(v));
         }
         return Ok(Json(json!({"status":"building"})).into_response());
     }

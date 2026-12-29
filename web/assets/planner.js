@@ -70,6 +70,10 @@ const extent = ({ x, y }, side = widthChoice()) => {
 };
 function choose(next, move = true) {
   area = next;
+  if (area && widthChoice() === 768) {
+    for (const key of ["x", "y"])
+      area[key] = Math.max(336, Math.min(130640, area[key]));
+  }
   if (sport === "ski") {
     $("follow").checked = !area;
     sizes();
@@ -221,6 +225,12 @@ async function preview() {
       ? "NVE · Yellow ≥30°, amber ≥35°, orange ≥40°, red ≥45°, dark red ≥50°. Blue shows modelled avalanche runout. Coverage is limited to mapped parts of Norway."
       : "Estimated slope · Yellow ≥25°, amber ≥30°, orange ≥35°, red ≥40°, dark red ≥45°. Derived from Mapzen elevation at zoom 12. Sampling is about 38 m × cosine of latitude. Source detail varies. No runout layer.";
   if (!terrain) return;
+  const regional = widthChoice() === 768;
+  if (regional)
+    $("terrainLegend").textContent =
+      terrain === 1
+        ? "Regional NVE overview · Coarse sampling can omit hazards."
+        : "Regional slope overview · Mapzen zoom 9. Coarse sampling can omit steep terrain.";
   if (!area) {
     $("layerStatus").textContent =
       "Pick a fixed area for a terrain preview. Auto GPS fetches the layer on the watch.";
@@ -229,16 +239,14 @@ async function preview() {
   $("layerStatus").textContent = "Preparing terrain…";
   for (let i = 0; i < 18; i++) {
     if (ticket !== serial) return;
-    const r = await api("preview", { ...area, terrain });
+    const r = await api("preview", { ...area, terrain, side: widthChoice() });
     if (ticket !== serial) return;
     if (r.paths) {
       const ns = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(ns, "svg");
-      const m = (96 - widthChoice()) * 4;
-      svg.setAttribute(
-        "viewBox",
-        [m, m, widthChoice() * 8, widthChoice() * 8].join(" "),
-      );
+      const width = Math.min(96, widthChoice());
+      const m = (96 - width) * 4;
+      svg.setAttribute("viewBox", [m, m, width * 8, width * 8].join(" "));
       svg.setAttribute("preserveAspectRatio", "none");
       for (const [fill, d] of r.paths) {
         const shape = document.createElementNS(ns, "path");
