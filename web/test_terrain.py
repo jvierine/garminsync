@@ -8,6 +8,18 @@ import terrain
 
 
 class Terrain(unittest.TestCase):
+    def test_contours(self):
+        # One metre per sample. Adjacent tiles must agree at the shared edge.
+        z = np.broadcast_to(np.arange(770) - 0.5, (770, 770))
+        lines = dict(terrain.contours(z))
+        for tile in [0, 12]:
+            level, n, *points = lines[tile]
+            self.assertEqual((level, n), (1, 2))
+            self.assertEqual(set(points[::2]), {round(50 * 255 / 64)})
+            self.assertEqual(set(points[1::2]), {0, 255})
+        self.assertEqual(lines[1][0], 2)
+        self.assertFalse(any(data for _, data in terrain.contours(np.zeros_like(z))))
+
     def test_grade(self):
         # Web Mercator zoom 12, centred on the equator.
         metres = 40075016.68557849 / 1048576

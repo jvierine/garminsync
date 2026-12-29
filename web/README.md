@@ -67,7 +67,7 @@ cargo clippy --release -- -D warnings
 cargo build --locked --release
 ```
 
-Create a private ~/tilerun directory and a .venv there with fitdecode, requests, Pillow, numpy, shapely 2 and defusedxml. The worker needs timeout and flock on Linux. The reverse proxy must preserve the /tilerun prefix. The public origin is fixed in the server and watch code.
+Create a private ~/tilerun directory and a .venv there with fitdecode, requests, Pillow, numpy, contourpy 1.4, shapely 2 and defusedxml. The worker needs timeout and flock on Linux. The reverse proxy must preserve the /tilerun prefix. The public origin is fixed in the server and watch code.
 
 Run deploy/publish.sh from web to publish to pikos. It verifies the host, installs the binaries and user systemd units, and preserves tiles.sqlite and settings. The route timer restores the prefix through Caddy's local admin API following a reload. If a permanent Caddyfile route is installed, disable the timer. Back up the database with the SQLite online backup API. Run cargo test --release and python test_terrain.py locally. Use python smoke.py and python test_planner.py with requests installed to check the live instance. These scripts create and delete temporary accounts.
 
@@ -86,3 +86,10 @@ The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve and 
 The three MP4s and setup screenshots in `assets/{skimo,mountainrun,tilerun}` show the Connect IQ simulator with sample positions, activity readings, coverage, pairing and sync responses. Watch rendering, terrain decoding, tile counting, button handling and activity recording run in Monkey C. The maps use OpenStreetMap vectors, NVE runout and slope data for Skimo, and Mapzen elevations for Mountain Run. The sample route and hazard markers are fictional. Footage is cropped to the simulator case and sped up 2.5×. No personal track or active pairing code is included.
 
 Run `python web/simulator.py run`, `python web/simulator.py ski` or `python web/simulator.py mountain` in the build environment. The resulting FR165 PRG goes to `~/.local/share/garminsync/tiles/simulator-captures/fr165/` with a separate app ID. Launch it with the SDK’s monkeydo command and record the simulator window with pointer capture disabled. The driver starts at the pairing screen and exercises START, BACK, pause and save. Only the standard build writes sideload downloads.
+
+
+### Elevation contours
+
+The browser uses raw Mapzen Terrarium elevation samples and marching squares at local zooms. The map menu also offers the national Kartverket and GSI topographic maps, which already include contours. These choices affect only the web display. Kartverket plans to retire the current [topo service](https://cache.kartverket.no/) on 13 April 2027.
+
+Skimo downloads vector contours independently of slope and NVE layers. Each road tile contains sequences of a positive 50 m level, point count and byte coordinate pairs. Zoomed-out views thin these to 100 or 200 m. Very dense tiles prioritize index lines and report partial coverage. Terrain derived from a global elevation model is approximate, with resolution varying by location.

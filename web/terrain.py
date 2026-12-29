@@ -77,7 +77,7 @@ def slope(z, y):
     return np.digitize(degrees, [25, 30, 35, 40, 45]).astype("uint8")
 
 
-def dem(x, y):
+def elevation(x, y):
     x0 = x * 8 - 1
     y0 = y * 8 - 1
     z = np.full((770, 770), np.nan)
@@ -98,7 +98,11 @@ def dem(x, y):
             z[t:d, l:r] = height[t - b : d - b, l - a : r - a]
     if not np.isfinite(z).all() or np.min(z) < -12000:
         raise ValueError()
-    return slope(z, y)
+    return z
+
+
+def dem(x, y):
+    return slope(elevation(x, y), y)
 
 
 def pack(a):
@@ -163,6 +167,8 @@ def generate(kind, x, y):
     if dest.exists() or (stamp.exists() and time.time() - stamp.stat().st_mtime < 12):
         return
     stamp.touch()
+    if kind == "contours":
+        return contour_pages(x, y, dest)
     vector = kind in ("vterrain", "vdem")
     a = nve(x, y) if kind in ("terrain", "vterrain") else dem(x, y)
     pages = [[]]
@@ -194,3 +200,76 @@ def generate(kind, x, y):
                 json.dumps(dict(status="terrain", rows=rows, more=i < len(pages) - 1))
             )
         p.rename(dest)
+
+
+def contours(z):
+    """One byte per axis, elevation in multiples of 50 m, per road tile."""
+    import contourpy
+    from shapely.geometry import LineString
+
+    # Interpolate pixel centres onto common edges. Adjacent regions share endpoints.
+    corners = (z[:-1, :-1] + z[1:, :-1] + z[:-1, 1:] + z[1:, 1:]) * 0.25
+    for tile in range(144):
+        x, y = tile % 12 * 64, tile // 12 * 64
+        part = corners[y : y + 65, x : x + 65]
+        generator = contourpy.contour_generator(z=part)
+        out = bytearray()
+        lo = max(1, math.ceil(part.min() / 50))
+        hi = math.floor(part.max() / 50)
+        for level in range(lo, hi + 1):
+            for path in generator.lines(level * 50):
+                if len(path) < 2:
+                    continue
+                line = LineString(path).simplify(0.36, preserve_topology=False)
+                if line.length < 1:
+                    continue
+                pts = np.rint(np.asarray(line.coords) * 255 / 64).astype("uint8")
+                for i in range(0, len(pts) - 1, 254):
+                    chunk = pts[i : i + 255]
+                    out.extend((level, len(chunk)))
+                    out.extend(chunk.tobytes())
+        yield tile, bytes(out)
+
+
+def contour_pages(x, y, dest):
+    # Thin dense tiles without cutting a feature. Prioritize index lines.
+    pages = [[]]
+    size = 0
+    partial = False
+    for tile, data in contours(elevation(x, y)):
+        if len(data) > 5100:
+            parts = []
+            pos = 0
+            while pos < len(data):
+                end = pos + 2 + 2 * data[pos + 1]
+                parts.append(data[pos:end])
+                pos = end
+            data = b"".join(p for p in parts if p[0] % 2 == 0)
+            if len(data) > 5100:
+                data = b"".join(p for p in parts if p[0] % 4 == 0)
+            if len(data) > 5100:
+                data = b""
+            partial = True
+        if not data:
+            continue
+        row = base64.b64encode(data).decode()
+        if size + len(row) + 16 > 11000:
+            pages.append([])
+            size = 0
+        pages[-1].append([tile, row])
+        size += len(row) + 16
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        folder = Path(tmp) / "output"
+        folder.mkdir()
+        for i, rows in enumerate(pages):
+            (folder / f"{i}.json").write_text(
+                json.dumps(
+                    dict(
+                        status="contours",
+                        rows=rows,
+                        partial=partial,
+                        more=i + 1 < len(pages),
+                    )
+                )
+            )
+        folder.rename(dest)

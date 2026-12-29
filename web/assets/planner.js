@@ -31,6 +31,9 @@ if (alpine) {
   document.querySelector(".stats").hidden = true;
   $("scale").hidden = $("fit").hidden = $("legend").hidden = true;
   $("terrain").hidden = $("tours").hidden = false;
+  if (sport === "ski")
+    $("mapHelpContours").textContent +=
+      " Skimo downloads vector contours automatically. Zoom in for 50 m spacing, with heavier lines every 100 m.";
   const steps = document.querySelectorAll("#download li");
   steps[0].querySelector("strong").textContent = binary + ".PRG";
   steps[1].querySelector("strong").textContent = product;

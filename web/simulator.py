@@ -36,6 +36,8 @@ else:
     a = (terrain.nve if ski else terrain.dem)(72392, 29624)
 x0, y0 = (46, 79) if run else (74, 69)
 seed = ""
+if ski:
+    isolines = dict(terrain.contours(terrain.elevation(72392, 29624)))
 for i, blob in enumerate(atlas):
     x, y = i % 12, i // 12
     if abs(x - x0 // 8) > 1 or abs(y - y0 // 8) > 1:
@@ -48,6 +50,8 @@ for i, blob in enumerate(atlas):
         end = nxt
     if end:
         seed += f'Store.setValue("v{i}",[72392,29624,"{base64.b64encode(blob[:end]).decode()}"]);\n'
+    if ski and isolines[i]:
+        seed += f'Store.setValue("c{i}",[screen.contourTag,"{base64.b64encode(isolines[i]).decode()}"]);\n'
     if not run:
         for q in range(4):
             ox, oy = x * 2 + q % 2, y * 2 + q // 2
@@ -103,7 +107,7 @@ driver = """
         screen.path=PATH;
         screen.spots=SPOTS;
         SEED
-        screen.terrainReady=true;
+        screen.terrainReady=true;screen.contourReady=screen.sport.equals("ski");
         screen.good=true;
     }
     var pts=PTS;

@@ -208,9 +208,13 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     let (Some(x), Some(y)) = (coord("x"), coord("y")) else {
         return Ok(fail(400, "Invalid region"));
     };
-    if matches!(op, "roads" | "terrain" | "dem" | "vterrain" | "vdem") {
+    if matches!(
+        op,
+        "roads" | "terrain" | "dem" | "vterrain" | "vdem" | "contours"
+    ) {
         let prefix = match op {
             "vterrain" => "vterrain-",
+            "contours" => "contours-",
             "vdem" => "vdem-",
             "terrain" => "terrain-",
             "dem" => "dem-",
@@ -544,7 +548,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             },
         )
         .replace("<!--donate-->", &link);
-    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(html))
+    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org https://elevation-tiles-prod.s3.amazonaws.com https://cache.kartverket.no https://cyberjapandata.gsi.go.jp; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(html))
 }
 
 #[tokio::main]

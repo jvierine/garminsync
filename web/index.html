@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=21" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=26" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/app.js?v=21"></script>
-    <script defer src="/tilerun/assets/planner.js?v=21"></script>
-    <script defer src="/tilerun/assets/runner.js?v=21"></script>
-    <script defer src="/tilerun/assets/demo.js?v=21"></script>
+    <script defer src="/tilerun/assets/contours.js?v=26"></script>
+    <script defer src="/tilerun/assets/app.js?v=26"></script>
+    <script defer src="/tilerun/assets/planner.js?v=26"></script>
+    <script defer src="/tilerun/assets/runner.js?v=26"></script>
+    <script defer src="/tilerun/assets/demo.js?v=26"></script>
   </head>
   <body class="@slug">
     <header>
@@ -105,7 +106,18 @@
             <option value="8">Large tiles</option>
             <option value="1">Minis</option>
           </select>
+          <select id="basemap" aria-label="Base map">
+            <option value="streets">OpenStreetMap</option>
+            <option value="norway">Norway · Kartverket</option>
+            <option value="japan">Japan · GSI</option>
+          </select>
+          <button id="contours" aria-pressed="true">Contours</button>
         </div>
+        <p id="mapHelpContours">
+          Switch from OpenStreetMap to Norway’s Kartverket or Japan’s
+          GSI topographic maps. On OpenStreetMap, zoom in for estimated
+          elevation contours.
+        </p>
         <div id="planTools" class="row tools">
           <button id="pick">Select watch area</button
           ><button id="auto">Auto GPS</button>
@@ -265,6 +277,13 @@
               >Download TILERUN.PRG ↓</a
             >
             <p id="controls"></p>
+            <p>
+              <a href="https://github.com/jvierine/garminsync"
+                >Source code on GitHub</a
+              >
+              · Improve @title, customize the activity mode or add support for
+              another Garmin watch.
+            </p>
           </div>
           <ol class="instructions">
             <li>

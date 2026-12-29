@@ -93,7 +93,12 @@ if (sport === "run") {
     $("linkPanel"),
     areaBox,
   );
-  left.append($("map"), $("legend"), $("fit").parentElement);
+  left.append(
+    $("map"),
+    $("legend"),
+    $("fit").parentElement,
+    $("mapHelpContours"),
+  );
   desk.append(left, right);
   dashboard.prepend(totals, desk);
   $("savePlan").textContent = "Save area";

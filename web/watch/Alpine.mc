@@ -118,10 +118,53 @@ class Alpine extends CloudMap {
     }
     // Four quadrants of vector rectangles per road tile. Resume mid-list
     // on the next frame to keep dense areas within the watch time budget.
-    function hasLayer(){return terrainReady && terrain!=0;}
+    function hasLayer(){return contourReady || (terrainReady && terrain!=0);}
+    // Each polyline starts with its 50 m level and point count. Thin the
+    // intermediate lines at small scales. Roads and hazards are drawn later.
+    var contourLabel=false;
+    function paintContours(dc,tile,span,budget) {
+        if (!contourReady) {return true;}
+        if (shade==null) {
+            contourLabel=false;
+            var e=Store.getValue("c"+tile[0]) as Lang.Array or Null;
+            if (e==null || !contourTag.equals(e[0])) {return true;}
+            shade=Codec.convertEncodedString(e[1],{:fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,:toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY});
+            shadeIndex=0;
+        }
+        while (shadeIndex<shade.size()) {
+            if (budget<=0) {return false;}
+            var z=shade[shadeIndex], n=shade[shadeIndex+1];
+            shadeIndex+=2;
+            var major=z%2==0;
+            if ((span<256 && !major) || (span<128 && z%4!=0)) {shadeIndex+=n*2;continue;}
+            dc.setColor(major ? 0xf2d3a0 : 0xad895e,G.COLOR_TRANSPARENT);
+            dc.setPenWidth(major && span>=256 ? 2 : 1);
+            var px=0,py=0;
+            for (var j=0;j<n;j++) {
+                var u=tile[1]+(shade[shadeIndex]*span+127)/255;
+                var v=tile[2]+(shade[shadeIndex+1]*span+127)/255;
+                shadeIndex+=2;
+                if (j>0) {dc.drawLine(px,py,u,v);}
+                if (!contourLabel && major && span>=256 && j==n/2 &&
+                    u>tile[1]+36 && u<tile[1]+span-36 && v>tile[2]+24 && v<tile[2]+span-24) {
+                    var text=(z*50).toString();
+                    var style=G.TEXT_JUSTIFY_CENTER|G.TEXT_JUSTIFY_VCENTER;
+                    dc.setColor(0x141a20,G.COLOR_TRANSPARENT);
+                    dc.drawText(u+1,v+1,G.FONT_XTINY,text,style);
+                    dc.drawText(u-1,v-1,G.FONT_XTINY,text,style);
+                    dc.setColor(0xf2d3a0,G.COLOR_TRANSPARENT);
+                    dc.drawText(u,v,G.FONT_XTINY,text,style);
+                    contourLabel=true;
+                }
+                px=u;py=v;
+            }
+            budget-=n+3;
+        }
+        shade=null;
+        return true;
+    }
     function paint(dc,tile,span) {
-        if (!terrainReady || terrain==0 || !sameTerrain()) { return true; }
-        if (shade==null) {shadePos=0;}
+        if (shade==null) {shadePos=terrainReady && terrain!=0 && sameTerrain() ? 0 : 4;}
         var budget=150;
         while (shadePos<4) {
             var qx=shadePos%2,qy=shadePos/2;
@@ -142,7 +185,7 @@ class Alpine extends CloudMap {
             }
             shadePos++;shade=null;
         }
-        return true;
+        return paintContours(dc,tile,span,budget);
     }
     function hazard(dc,px,py) {
         // Draw the sign independently of the watch's font and Unicode support.
@@ -243,6 +286,7 @@ class Alpine extends CloudMap {
         }
         if (!saved && warning()!=null && session==null) {label(dc,344,G.FONT_XTINY,warning(),0xffbc43);return;}
         if (stats && !stopped) { label(dc,305,G.FONT_XTINY,warning()!=null ? warning() : offline ? "Offline" : roads ? "OSM ready" : (tries>=6 ? "No roads" : "Loading roads"),0x9caeb6); }
+        if (session==null && !saved && ready && wantsContours() && !offline) {label(dc,344,G.FONT_XTINY,"Loading contours",0x9fd1ef);return;}
         var tip=saved ? "BACK exits" : (active ? "BACK page" : (session!=null ? "BACK saves" : (good ? (outside ? "Outside map" : "START") : "GPS")));
         if (saveFailed || startFailed) { tip="Retry"; }
         label(dc,344,G.FONT_XTINY,tip,G.COLOR_WHITE);

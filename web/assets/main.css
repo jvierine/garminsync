@@ -774,3 +774,19 @@ dialog h2 {
 #kml article {
   display: flow-root;
 }
+.leaflet-contours-pane text {
+  font: 600 11px system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #fffdf5;
+  stroke-width: 3px;
+  fill: #693615;
+}
+#contours[aria-pressed="true"] {
+  background: #f8eddc;
+  color: #623917;
+  border-color: #cba97a;
+}
+#mapHelpContours {
+  font-size: 0.88rem;
+  color: #46635c;
+}

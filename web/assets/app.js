@@ -320,11 +320,14 @@ function draw() {
 }
 function init() {
   map = L.map("map", { minZoom: 2, maxZoom: 19 }).setView([25, 5], 2);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution:
-      '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-  }).addTo(map);
+  const streets = L.tileLayer(
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      maxZoom: 19,
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    },
+  ).addTo(map);
   grid = L.gridLayer({ noWrap: true });
   grid.createTile = ({ x, y, z }) => {
     const el = document.createElement("canvas");
@@ -345,7 +348,7 @@ function init() {
         c.strokeRect(0, i + 0.5, 256, 0);
       }
     }
-    c.fillStyle = "rgba(0,159,126,.48)";
+    c.fillStyle = "rgba(0,159,126,.34)";
     for (const [big, a, b] of user.cells) {
       if (big !== (step === 8 ? 1 : 0)) continue;
       const u = a * f - 256 * x,
@@ -356,6 +359,7 @@ function init() {
     return el;
   };
   grid.addTo(map);
+  addContours(map, streets);
   map.on("zoomend", draw);
   $("scale").onchange = draw;
   $("fit").onclick = fit;

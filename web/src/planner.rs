@@ -97,6 +97,9 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     };
     let mut guide =
         json!({"status":"plan","world":world,"x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
+    if s == "ski" {
+        build_map("contours", x, y);
+    }
     if s != "run" {
         guide["terrain"] = json!(plan["terrain"].as_i64().unwrap_or(2));
         guide["spots"] = json!(spots(c, u, x, y, true)?);
@@ -135,6 +138,9 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 return Ok(invalid());
             };
             let mut layers = vec!["roads"];
+            if sport(v) == "ski" {
+                layers.push("contours");
+            }
             if sport(v) != "run" {
                 match v["terrain"].as_i64() {
                     Some(1) => layers.push("vterrain"),
@@ -302,6 +308,7 @@ pub fn build_map(kind: &str, x: i64, y: i64) {
     }
     let prefix = match kind {
         "vterrain" => "vterrain-",
+        "contours" => "contours-",
         "vdem" => "vdem-",
         "terrain" => "terrain-",
         "dem" => "dem-",
