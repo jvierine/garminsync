@@ -523,6 +523,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             "mountainrun"=>"Estimated slopes from Mapzen elevation. Hazard markers and route are fictional examples, unsuitable for navigation.",
             _=>"",
         })
+        .replace("@reportDuration", if slug=="skimo" {"Skimo reports stay shared indefinitely unless you withdraw them or delete your account."} else {"Mountain Run reports expire after 30 days."})
         .replace("<!--kml-->", if slug=="tilerun" {include_str!("../kml.html")} else {""})
         .replace("<!--setup-->", if slug=="tilerun" {include_str!("../setup.html")} else {""})
         .replace("@install", if slug=="tilerun" {"#phone"} else {"#download"})
@@ -582,7 +583,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-const CLEANUP:&str="DELETE FROM pending_coverage WHERE expires<=unixepoch();DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
+const CLEANUP:&str="DELETE FROM pending_coverage WHERE expires<=unixepoch();DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE permanent=0 AND created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
 fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
@@ -596,6 +597,14 @@ fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("CREATE INDEX IF NOT EXISTS cell_world ON cells(uid,(y/8)*16384+x/8)")?;
     c.execute_batch(google::SCHEMA)?;
     c.execute_batch(planner::SCHEMA)?;
+    // Older clients promised a 30-day lifetime when publishing.
+    if !c
+        .prepare("SELECT * FROM spots LIMIT 0")?
+        .column_names()
+        .contains(&"permanent")
+    {
+        c.execute_batch("ALTER TABLE spots ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0")?;
+    }
     c.execute_batch(strava::SCHEMA)?;
     // Upgrade active legacy links without reactivating expired credentials.
     c.execute(

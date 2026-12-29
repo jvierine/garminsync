@@ -39,14 +39,14 @@ fn selected(c: &Connection, u: i64, s: &str) -> Result<Value> {
 }
 fn spots(c: &Connection, u: i64, x: i64, y: i64, watch: bool) -> Result<Vec<Value>> {
     let mut q=c.prepare("SELECT s.id,s.x,s.y,s.kind,s.created,s.uid=?1,
- coalesce(sum(v.vote=1),0),coalesce(sum(v.vote=-1),0),coalesce(max(CASE WHEN v.uid=?1 THEN v.vote END),0)
+ coalesce(sum(v.vote=1),0),coalesce(sum(v.vote=-1),0),coalesce(max(CASE WHEN v.uid=?1 THEN v.vote END),0),s.permanent
  FROM spots s LEFT JOIN votes v ON s.id=v.spot
  WHERE s.x>=?2 AND s.x<?2+24576 AND s.y>=?3 AND s.y<?3+24576
- AND s.created>unixepoch()-2592000 GROUP BY s.id ORDER BY s.created DESC,s.id DESC LIMIT 100")?;
+ AND (s.permanent=1 OR s.created>unixepoch()-2592000) GROUP BY s.id ORDER BY s.created DESC,s.id DESC LIMIT ?4")?;
     let mut out = vec![];
-    let mut rows = q.query(params![u, x * 256, y * 256])?;
+    let mut rows = q.query(params![u, x * 256, y * 256, if watch { 100 } else { -1 }])?;
     while let Some(r) = rows.next()? {
-        let p: [i64; 9] = [
+        let p: [i64; 10] = [
             r.get(0)?,
             r.get(1)?,
             r.get(2)?,
@@ -56,6 +56,7 @@ fn spots(c: &Connection, u: i64, x: i64, y: i64, watch: bool) -> Result<Vec<Valu
             r.get(6)?,
             r.get(7)?,
             r.get(8)?,
+            r.get(9)?,
         ];
         if watch {
             out.push(json!([p[1] - x * 256, p[2] - y * 256, p[3], p[7] > 0]));
@@ -280,7 +281,7 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             ) else {
                 return Ok(invalid());
             };
-            if c.execute("INSERT INTO spots(uid,x,y,kind) SELECT ?1,?2,?3,?4 WHERE (SELECT count(*) FROM spots WHERE uid=?1 AND created>unixepoch()-86400)<15",params![u,x,y,kind])?==0{return Ok(invalid())}
+            if c.execute("INSERT INTO spots(uid,x,y,kind,permanent) SELECT ?1,?2,?3,?4,?5 WHERE (SELECT count(*) FROM spots WHERE uid=?1 AND created>unixepoch()-86400)<15",params![u,x,y,kind,sport(v)=="ski"])?==0{return Ok(invalid())}
             json!({"id":c.last_insert_rowid()})
         }
         "spot-remove" => {
@@ -355,7 +356,20 @@ mod tests {
         assert_eq!(spots(&c, 1, 8, 8, true)?, vec![json!([3, 4, 1, true])]);
         let _ = browser(&c, 2, "vote", &json!({"id":1,"vote":1}))?;
         assert_eq!(spots(&c, 1, 8, 8, true)?, vec![json!([3, 4, 1, false])]);
-        c.execute_batch("UPDATE spots SET created=unixepoch()-2592001;")?;
+        let _ = browser(
+            &c,
+            1,
+            "spot-add",
+            &json!({"sport":"ski","x":2055,"y":2056,"kind":2}),
+        )?;
+        let _ = browser(&c, 2, "vote", &json!({"id":2,"vote":-1}))?;
+        c.execute_batch("UPDATE spots SET created=unixepoch()-315360000;")?;
+        c.execute_batch(CLEANUP)?;
+        assert_eq!(spots(&c, 2, 8, 8, true)?, vec![json!([7, 8, 2, true])]);
+        let web = spots(&c, 2, 8, 8, false)?;
+        assert_eq!(web.len(), 1);
+        assert_eq!(web[0][9], 1);
+        let _ = browser(&c, 1, "spot-remove", &json!({"id":2}))?;
         assert!(spots(&c, 1, 8, 8, true)?.is_empty());
         c.execute_batch(CLEANUP)?;
         assert_eq!(

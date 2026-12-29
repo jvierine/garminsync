@@ -28,7 +28,7 @@ The optional Norwegian layer uses [NVE Bratthet med utløp](https://gis3.nve.no/
 
 The watch receives vector roads, paths and water polygons. Skimo and Mountain Run receive non-overlapping terrain rectangles packed into 3-byte records in 32-by-32 quadrants. Adjacent equal-class spans merge vertically. The browser draws the same classified regions as SVG paths. Earlier builds use the original terrain endpoints for compatibility. The browser background uses OpenStreetMap tiles.
 
-Publishing a report shares its location, type and date. The author can withdraw it. Other users can confirm or dispute it. The watch and planner use yellow warning triangles with a black exclamation mark for up to 100 reports in the region. Select a marker in the planner to check its type and disputes. Server reports expire after 30 days. Offline copies reflect the last sync.
+Publishing a report shares its location, type and date. The author can withdraw it. Other users can confirm or dispute it. Both mountain apps share the same yellow warning triangles. The planner shows all reports in the region and the watch receives the newest 100. Select a marker in the planner to check its type and disputes. Skimo reports remain until withdrawn or the author deletes their account. Mountain Run and older clients publish 30-day reports. Offline copies reflect the last sync.
 
 ## Sign-in
 

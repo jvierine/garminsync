@@ -9,7 +9,7 @@
     <script defer src="/tilerun/assets/leaflet.js"></script>
     <script defer src="/tilerun/assets/contours.js?v=26"></script>
     <script defer src="/tilerun/assets/app.js?v=26"></script>
-    <script defer src="/tilerun/assets/planner.js?v=26"></script>
+    <script defer src="/tilerun/assets/planner.js?v=27"></script>
     <script defer src="/tilerun/assets/runner.js?v=26"></script>
     <script defer src="/tilerun/assets/demo.js?v=26"></script>
   </head>
@@ -114,9 +114,9 @@
           <button id="contours" aria-pressed="true">Contours</button>
         </div>
         <p id="mapHelpContours">
-          Switch from OpenStreetMap to Norway’s Kartverket or Japan’s
-          GSI topographic maps. On OpenStreetMap, zoom in for estimated
-          elevation contours.
+          Switch from OpenStreetMap to Norway’s Kartverket or Japan’s GSI
+          topographic maps. On OpenStreetMap, zoom in for estimated elevation
+          contours.
         </p>
         <div id="planTools" class="row tools">
           <button id="pick">Select watch area</button
@@ -168,9 +168,10 @@
                 Danger spots
               </h3>
               <p>
-                Tap a yellow warning triangle to confirm or dispute it. Reports
-                are shared with signed-in users for 30 days. Up to 100 recent
-                spots per area.
+                Tap a yellow warning triangle to confirm or dispute it.
+                @reportDuration Both mountain apps share reports with signed-in
+                users. Check the report date. The watch shows up to 100 of the
+                newest spots per area.
               </p>
               <select id="kind" aria-label="Danger type">
                 <option value="1">Cornice</option>

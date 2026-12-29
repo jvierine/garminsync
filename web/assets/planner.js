@@ -123,9 +123,20 @@ async function reportList() {
   markers.clearLayers();
   $("spotState").textContent =
     answer.spots.length +
-    " recent reports in " +
+    " reports in " +
     (area ? "the selected area." : "the area around map centre.");
-  for (const [id, x, y, k, time, own, yes, no, vote] of answer.spots) {
+  for (const [
+    id,
+    x,
+    y,
+    k,
+    time,
+    own,
+    yes,
+    no,
+    vote,
+    permanent,
+  ] of answer.spots) {
     const card = document.createElement("div");
     card.textContent =
       names[k] +
@@ -135,7 +146,8 @@ async function reportList() {
       yes +
       " confirmations, " +
       no +
-      " disputes. ";
+      " disputes. " +
+      (permanent ? "No expiry. " : "Expires after 30 days. ");
     for (const [text, n] of own
       ? [["Withdraw", 0]]
       : [
@@ -355,10 +367,12 @@ window.planInit = async () => {
             e.latlng.lat.toFixed(5) +
             ", " +
             e.latlng.lng.toFixed(5) +
-            " for 30 days?",
+            (sport === "ski"
+              ? " indefinitely with signed-in users of both mountain apps? You can withdraw it later."
+              : " for 30 days?"),
         )
       ) {
-        await api("spot-add", { x, y, kind });
+        await api("spot-add", { x, y, kind, sport });
         await reportList();
       }
     }
