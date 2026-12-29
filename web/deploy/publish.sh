@@ -21,3 +21,6 @@ systemctl --user enable tilerun.service tilerun-route.timer
 systemctl --user restart tilerun.service
 curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:18774/tilerun/ >/dev/null
 systemctl --user start tilerun-route.service tilerun-route.timer'
+
+# A successful publish must serve the same builds that were tested locally.
+sha256sum downloads/*/*.PRG | remote 'cd ~/tilerun && sha256sum --check --quiet'

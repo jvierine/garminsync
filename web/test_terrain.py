@@ -29,6 +29,30 @@ class Terrain(unittest.TestCase):
             flat.extend([b // 16] * n)
         self.assertEqual(flat, a.flatten().tolist())
 
+    def test_vectors(self):
+        rng = np.random.default_rng(27)
+        for a in [
+            np.zeros((32, 32), dtype=np.uint8),
+            np.full((32, 32), 8, dtype=np.uint8),
+            rng.integers(0, 9, size=(32, 32), dtype=np.uint8),
+        ]:
+            packed = terrain.pack_vectors(a)
+            self.assertLessEqual(len(packed), 4096)
+            restored = np.zeros_like(a)
+            buf = base64.b64decode(packed)
+            for start in range(0, len(buf), 3):
+                r = int.from_bytes(buf[start : start + 3], "little")
+                x, y, w, h, c = (
+                    r % 32,
+                    (r // 32) % 32,
+                    (r // 1024) % 32 + 1,
+                    (r // 32768) % 32 + 1,
+                    r // 1048576,
+                )
+                restored[y : y + h, x : x + w] = c
+            np.testing.assert_array_equal(restored, a)
+        self.assertEqual(len(list(terrain.rectangles(np.ones((32, 32))))), 1)
+
     def test_nve_palette(self):
         a = np.zeros((768, 768, 4), dtype=np.int32)
         for i, c in enumerate(terrain.COLORS[1:], 1):

@@ -4,7 +4,9 @@
 
 The public build requires no local map generator. Run `PRODUCTS=run python build.py` for model-specific beta downloads or `python build.py --store ~/Downloads/TileRun-ConnectIQ` for a signed Connect IQ archive containing all supported models. Both builds use the same sources, app ID and developer key. The store export contains no personal history or account credentials.
 
-Use Test sync while idle and reopen Tile Run. Success requires a newer authenticated report. Map cached indicates the watch completed the map transfer. A pending report only confirms connectivity.
+Use Test sync while idle and reopen Tile Run. Success requires a newer authenticated report. The dashboard compares the saved area and its visited counts with the grid received on the watch. The phone only relays requests. A road request follows successful local grid storage. New versions also echo a per-download receipt. Road completion, partial detail and tile history are displayed separately.
+
+A saved map opens at its center before GPS arrives. If a run starts outside the saved area, Tile Run requests an area around GPS without overwriting the saved selection. A saved Skimo route stays pinned.
 
 Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
 
@@ -23,6 +25,8 @@ Both mountain apps show ascent, descent, signed vertical rate in metres/hour ove
 ### Terrain and reporting
 
 The optional Norwegian layer uses [NVE Bratthet med utløp](https://gis3.nve.no/arcgis/rest/services/wmts/Bratthet_med_utlop_2024/MapServer), simplified to a 768 pixel square. Blue shades show modelled runout. The separate global layer estimates slope from [Mapzen elevation](https://registry.opendata.aws/terrain-tiles/) on a zoom-12 grid with a one-pixel border and latitude-adjusted spacing. See [provider credits](assets/terrain-credits.txt). OpenStreetMap supplies road and trail vectors. Neither model can establish that travel is safe. Missing data, terrain smoothing and outdated reports can hide hazards. Consult current local guidance and the [Varsom bulletin](https://www.varsom.no/snoskred/).
+
+The watch receives vector roads, paths and water polygons. Skimo and Mountain Run receive non-overlapping terrain rectangles packed into 3-byte records in 32-by-32 quadrants. Adjacent equal-class spans merge vertically. The browser draws the same classified regions as SVG paths. Earlier builds use the original terrain endpoints for compatibility. The browser background uses OpenStreetMap tiles.
 
 Publishing a report shares its location, type and date. The author can withdraw it. Other users can confirm or dispute it. The watch and planner use yellow warning triangles with a black exclamation mark for up to 100 reports in the region. Select a marker in the planner to check its type and disputes. Server reports expire after 30 days. Offline copies reflect the last sync.
 

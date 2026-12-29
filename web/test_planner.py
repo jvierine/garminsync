@@ -55,8 +55,20 @@ def test():
         assert plan("mountain")["status"] == "gps"
         call(a, "plan", sport="mountain", terrain=2)
         assert plan("mountain", **area)["terrain"] == 2
+        call(a, "map-size", 400, sport="run", x=1, y=7)
+        size = call(a, "map-size", sport="run", **area)
+        if not size.get("waiting"):
+            assert size["bytes"] >= 0 and size["maxPage"] > 0 and size["pages"] > 0
         call(a, "plan", sport="run", **area)
-        assert plan("run", x=8, y=8)["x"] == area["x"]
+        assert plan("run")["pinned"]
+        assert plan("run", **area)["pinned"]
+        assert plan("run", x=area["x"] - 48, y=area["y"])["pinned"]
+        for dx, dy in [(48, 0), (-56, 0), (0, 48), (0, -56)]:
+            x, y = area["x"] + dx, area["y"] + dy
+            moved = plan("run", x=x, y=y)
+            assert not moved["pinned"] and (moved["x"], moved["y"]) == (x, y)
+        assert plan("run")["x"] == area["x"]
+        assert plan("ski", x=8, y=8)["pinned"]
         call(a, "plan", sport="run")
         assert plan("run", x=8, y=8)["x"] == 8
         call(a, "trip-remove", id=t)

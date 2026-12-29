@@ -49,8 +49,14 @@ for i, blob in enumerate(atlas):
     if end:
         seed += f'Store.setValue("v{i}",[72392,29624,"{base64.b64encode(blob[:end]).decode()}"]);\n'
     if not run:
-        layer = terrain.pack(a[y * 64 : y * 64 + 64, x * 64 : x * 64 + 64])
-        seed += f'Store.setValue("h{i}",[screen.layerTag,"{layer}"]);\n'
+        for q in range(4):
+            ox, oy = x * 2 + q % 2, y * 2 + q // 2
+            layer = terrain.pack_vectors(
+                a[oy * 32 : oy * 32 + 32, ox * 32 : ox * 32 + 32]
+            )
+            if not layer:
+                continue
+            seed += f'Store.setValue("h{oy * 24 + ox}",[screen.layerTag,"{layer}"]);\n'
 
 
 def path(t):

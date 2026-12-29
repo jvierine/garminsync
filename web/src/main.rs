@@ -164,6 +164,11 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
             return Ok(fail(400, "Invalid watch report"));
         }
         c.execute("INSERT OR REPLACE INTO watch_status(token,sport,model,state,capacity,used,remaining,ram,seen) VALUES(?,?,?,?,?,?,?,?,unixepoch())",params![t,sport,model,state,capacity,used,left,ram])?;
+        if op == "report" && sport == "run" {
+            // Old builds request roads only after committing both grids.
+            // New builds also echo a per-transfer ID after local storage succeeds.
+            c.execute("UPDATE deliveries SET received=COALESCE(received,unixepoch()),roads=?2 WHERE token=?1 AND (receipt=?3 OR (?3='' AND received IS NOT NULL))",params![t,state,arg(v,"receipt")])?;
+        }
         if op == "report" {
             return Ok(Json(json!({"status":"reported"})).into_response());
         }
@@ -188,12 +193,17 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
     let (Some(x), Some(y)) = (coord("x"), coord("y")) else {
         return Ok(fail(400, "Invalid region"));
     };
-    if matches!(op, "roads" | "terrain" | "dem") {
+    if matches!(op, "roads" | "terrain" | "dem" | "vterrain" | "vdem") {
         let prefix = match op {
+            "vterrain" => "vterrain-",
+            "vdem" => "vdem-",
             "terrain" => "terrain-",
             "dem" => "dem-",
             _ => "",
         };
+        if op == "roads" {
+            c.execute("UPDATE deliveries SET received=unixepoch() WHERE token=? AND x=? AND y=? AND received IS NULL",params![t,x,y])?;
+        }
         let page = v["page"].as_u64().unwrap_or(0);
         let path = format!("cache/{prefix}{x}-{y}/{page}.json");
         if let Ok(bytes) = std::fs::read(path) {
@@ -215,13 +225,18 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         let s = if b == 1 { 8 } else { 1 };
         grids[b][r.get::<_, usize>(2)? / s][r.get::<_, usize>(1)? / s] = b'1';
     }
+    let [mini, big] = grids
+        .each_ref()
+        .map(|g| g.iter().flatten().filter(|&&cell| cell == b'1').count());
     let [bits, large] = grids.map(|a| {
         a.into_iter()
             .map(|r| String::from_utf8(r).unwrap())
             .collect::<Vec<_>>()
     });
+    let receipt = secret()[..16].to_owned();
+    c.execute("INSERT OR REPLACE INTO deliveries(token,x,y,big,mini,receipt,roads) VALUES(?,?,?,?,?,?,'pending')",params![t,x,y,big,mini,receipt])?;
     c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [t])?;
-    Ok(Json(json!({"status":"ok","x":x,"y":y,"bits":bits,"large":large})).into_response())
+    Ok(Json(json!({"status":"ok","x":x,"y":y,"bits":bits,"large":large,"bigCount":big,"miniCount":mini,"receipt":receipt})).into_response())
 }
 fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
     let mut c = db()?;
@@ -332,6 +347,27 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 params![u, v["id"].as_i64()],
             )?;
             json!({"ok":true})
+        }
+        "delivery" => {
+            let mut q = c.prepare(
+                "SELECT d.id,w.model,p.x,p.y,a.x,a.y,a.big,a.mini,a.received,a.roads
+                FROM devices d JOIN watch_status w USING(token)
+                LEFT JOIN deliveries a USING(token)
+                LEFT JOIN plans p ON p.uid=d.uid AND p.sport='run'
+                WHERE d.uid=? AND w.sport='run' ORDER BY w.seen DESC",
+            )?;
+            let mut rows = q.query([u])?;
+            let mut watches = vec![];
+            while let Some(r) = rows.next()? {
+                let n = |i: usize| r.get::<_, Option<i64>>(i);
+                let (px, py, x, y) = (n(2)?, n(3)?, n(4)?, n(5)?);
+                let (big,mini):(i64,i64)=c.query_row(
+                    "SELECT coalesce(sum(big),0),coalesce(sum(1-big),0) FROM cells WHERE uid=?1 AND x BETWEEN ?2 AND ?2+95 AND y BETWEEN ?3 AND ?3+95",
+                    params![u,px.or(x),py.or(y)],|row|Ok((row.get(0)?,row.get(1)?)))?;
+                watches.push(json!({"id":n(0)?,"model":r.get::<_,String>(1)?,"fixed":px.is_some(),"matches":x.is_some()&&(px.is_none()||(px==x&&py==y)),
+                    "big":n(6)?,"mini":n(7)?,"received":n(8)?,"roads":r.get::<_,Option<String>>(9)?,"expectedBig":big,"expectedMini":mini}));
+            }
+            json!({"watches":watches})
         }
         "me" | "watch-status" => {
             let devices = c
@@ -517,6 +553,7 @@ fn initialize(c: &Connection) -> Result<()> {
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
  CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS deliveries(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE, x INTEGER,y INTEGER,big INTEGER,mini INTEGER,receipt TEXT,received INTEGER,roads TEXT);
  CREATE TABLE IF NOT EXISTS watch_status(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE,sport TEXT,model TEXT,state TEXT,capacity INTEGER,used INTEGER,remaining INTEGER,ram INTEGER,seen INTEGER);
  CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
 

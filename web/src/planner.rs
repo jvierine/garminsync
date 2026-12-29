@@ -78,11 +78,19 @@ fn trip(c: &Connection, u: i64, id: i64) -> Result<Option<Value>> {
 pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     let s = sport(v);
     let plan = selected(c, u, s)?;
-    let Some((x, y)) = bounds(&plan).or_else(|| bounds(v)) else {
+    // Watch origins are snapped to 8-cell boundaries, 48 cells behind GPS.
+    // Keep the saved area for preloading. A run away from it follows GPS.
+    let live = bounds(v);
+    let pinned = bounds(&plan).filter(|&(x, y)| {
+        s != "run"
+            || live.is_none_or(|(a, b)| {
+                (x..x + 96).contains(&(a + 48)) && (y..y + 96).contains(&(b + 48))
+            })
+    });
+    let Some((x, y)) = pinned.or(live) else {
         return Ok(Json(json!({"status":"gps"})).into_response());
     };
-    let mut guide =
-        json!({"status":"plan","x":x,"y":y,"pinned":bounds(&plan).is_some(),"terrain":0});
+    let mut guide = json!({"status":"plan","x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
     if s != "run" {
         guide["terrain"] = json!(plan["terrain"].as_i64().unwrap_or(2));
         guide["spots"] = json!(spots(c, u, x, y, true)?);
@@ -116,11 +124,60 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             json!({"mountain":selected(c,u,"mountain")?,"run":selected(c,u,"run")?,"ski":selected(c,u,"ski")?,"trips":trips})
         }
+        "map-size" => {
+            let Some((x, y)) = bounds(v) else {
+                return Ok(invalid());
+            };
+            let mut layers = vec!["roads"];
+            if sport(v) != "run" {
+                match v["terrain"].as_i64() {
+                    Some(1) => layers.push("vterrain"),
+                    Some(2) => layers.push("vdem"),
+                    _ => (),
+                }
+            }
+            let mut bytes = 0;
+            let mut largest = 0;
+            let mut partial = false;
+            let mut pages = 0;
+            for layer in layers {
+                let prefix = if layer == "roads" {
+                    String::new()
+                } else {
+                    format!("{layer}-")
+                };
+                for page in 0..=576 {
+                    let Ok(data) = std::fs::read(format!("cache/{prefix}{x}-{y}/{page}.json"))
+                    else {
+                        build_map(layer, x, y);
+                        return Ok(Json(json!({"waiting":true})).into_response());
+                    };
+                    let packet: Value = serde_json::from_slice(&data)?;
+                    partial |= packet["partial"] == true;
+                    pages += 1;
+                    largest = largest.max(data.len());
+                    for row in packet["rows"].as_array().ok_or("map data")? {
+                        bytes += row[1].as_str().ok_or("shape data")?.len();
+                    }
+                    if packet["more"] != true {
+                        break;
+                    }
+                }
+            }
+            let watches=c.prepare("SELECT model,remaining,capacity,seen FROM watch_status JOIN devices USING(token) WHERE uid=? AND sport=? ORDER BY seen DESC")?
+                .query_map(params![u,sport(v)],|r|Ok(json!({"model":r.get::<_,String>(0)?,"free":r.get::<_,i64>(1)?,"capacity":r.get::<_,i64>(2)?,"seen":r.get::<_,i64>(3)?})))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            json!({"bytes":bytes,"maxPage":largest,"pages":pages,"partial":partial,"watches":watches})
+        }
         "preview" => {
             let Some((x, y)) = bounds(v) else {
                 return Ok(invalid());
             };
-            let kind = if v["terrain"] == 1 { "terrain" } else { "dem" };
+            let kind = if v["terrain"] == 1 {
+                "vterrain"
+            } else {
+                "vdem"
+            };
             if let Ok(bytes) = std::fs::read(format!("cache/{kind}-{x}-{y}/preview.json")) {
                 return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
             }
@@ -238,6 +295,8 @@ pub fn build_map(kind: &str, x: i64, y: i64) {
         return;
     }
     let prefix = match kind {
+        "vterrain" => "vterrain-",
+        "vdem" => "vdem-",
         "terrain" => "terrain-",
         "dem" => "dem-",
         _ => "",

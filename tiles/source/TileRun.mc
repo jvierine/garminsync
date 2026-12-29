@@ -241,7 +241,7 @@ class RunMap extends Ui.View {
         dc.setColor(G.COLOR_WHITE,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,9);
         if (heading!=null) {
             var u=heading[0], v=heading[1];
-            dc.fillPolygon([[cx+24*u,cy+24*v],[cx-8*v,cy+8*u],[cx+8*v,cy-8*u]]);
+            dc.fillPolygon([[cx+36*u,cy+36*v],[cx-8*v,cy+8*u],[cx+8*v,cy-8*u]]);
         }
         dc.setColor(0x008aff,G.COLOR_TRANSPARENT); dc.fillCircle(cx,cy,6);
     }

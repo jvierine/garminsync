@@ -76,6 +76,7 @@ function choose(next, move = true) {
     ? "Dashed outline · 96 × 96 minis. Save to replace this mode’s previous watch area."
     : "Auto GPS · The watch requests nearby roads and paths when connected. Tap Select watch area to prepare a fixed region.";
   preview();
+  estimateMap();
 }
 function arm(mode) {
   tool = mode;
@@ -105,7 +106,10 @@ $("auto").onclick = () => {
   route?.remove();
   choose(null);
 };
-$("terrain").onchange = () => preview();
+$("terrain").onchange = () => {
+  preview();
+  estimateMap();
+};
 const names = ["", "Cornice", "Crevasse", "Rockfall", "Other hazard"];
 async function reportList() {
   if (!alpine) return;
@@ -182,14 +186,23 @@ async function preview() {
     if (ticket !== serial) return;
     const r = await api("preview", { ...area, terrain });
     if (ticket !== serial) return;
-    if (r.image) {
-      overlay = L.imageOverlay(
-        "data:image/png;base64," + r.image,
-        extent(area),
-        { opacity: 0.65, interactive: false },
-      ).addTo(map);
+    if (r.paths) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 768 768");
+      svg.setAttribute("preserveAspectRatio", "none");
+      for (const [fill, d] of r.paths) {
+        const shape = document.createElementNS(ns, "path");
+        shape.setAttribute("d", d);
+        shape.setAttribute("fill", fill);
+        svg.append(shape);
+      }
+      overlay = L.svgOverlay(svg, extent(area), {
+        opacity: 0.65,
+        interactive: false,
+      }).addTo(map);
       $("layerStatus").textContent =
-        "Terrain preview · simplified for watch display";
+        "Terrain preview · same slope classes as the watch";
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -288,6 +301,7 @@ $("savePlan").onclick = async () => {
     terrain,
     trip: Number($("trips").value) || null,
   });
+  window.checkDelivery?.();
   $("planState").textContent =
     (area ? "Fixed area" : "Auto GPS") +
     " saved. Reopen " +
@@ -381,5 +395,71 @@ async function providerSetup() {
     } catch (err) {
       $("report").textContent = err.message;
     }
+  }
+}
+
+let estimateId = 0;
+async function estimateMap() {
+  const id = ++estimateId,
+    label = $("mapSize");
+  label.hidden = !area;
+  if (!area) return;
+  label.textContent = "Checking selected map size…";
+  const size = (n) =>
+    n < 1048576
+      ? Math.ceil(n / 1024) + " KiB"
+      : (n / 1048576).toFixed(2) + " MiB";
+  try {
+    for (let count = 0; count < 32; count++) {
+      const data = await api("map-size", {
+        sport,
+        ...area,
+        terrain: alpine ? Number($("terrain").value) : 0,
+      });
+      if (id !== estimateId) return;
+      if (data.waiting) {
+        label.textContent =
+          "Preparing map. Size unknown until the map is built.";
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        if (id !== estimateId) return;
+        continue;
+      }
+      const lines = [
+        "Vector map · " +
+          size(data.bytes) +
+          (data.partial ? " · limited road detail" : ""),
+      ];
+      if (!data.watches.length)
+        lines.push("Open the linked watch app to check available space.");
+      for (const w of data.watches) {
+        const verdict =
+          data.bytes <= w.free
+            ? "Should fit"
+            : data.bytes > w.capacity - 131072
+              ? "Too large"
+              : "May fit after replacing cached data";
+        lines.push(
+          w.model.toUpperCase() +
+            " · " +
+            verdict +
+            " · " +
+            size(w.free) +
+            " free at last report",
+        );
+      }
+      lines.push(
+        "Phone relays " +
+          data.pages +
+          " map packets, up to " +
+          size(data.maxPage) +
+          " each. Phone storage is not reported.",
+      );
+      label.textContent = lines.join("\n");
+      return;
+    }
+    label.textContent = "Size unavailable. Reopen the page to check again.";
+  } catch {
+    if (id === estimateId)
+      label.textContent = "Could not estimate map size. Fit is unknown.";
   }
 }

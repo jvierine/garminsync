@@ -33,6 +33,8 @@ class CloudMap extends RunMap {
     var sport="run",offline=false,pinned=false,planning=false,waitGPS=false;
     var path,spots,terrain=0,terrainReady=false,layerPage=0,layerTries=0,layerTag="";
     var blank=false,requestedAt=0;
+    var gridReceipt=null,gridBig=null,gridMini=null;
+    var lastFix=null,recentering=false;
     var lastMove=0,needGrid=false,planData;
     var used=0,scan=0,full=false,limited=false,reporting=false;
     // Measure cached base64 payloads, including stale tiles. Leave room for
@@ -44,6 +46,9 @@ class CloudMap extends RunMap {
     function measure() as Void {
         for (var j=0;j<12;j++) {
             used+=payload("v"+scan)+payload("h"+scan);
+            if (!sport.equals("run")) {
+                used+=payload("h"+(scan+144))+payload("h"+(scan+288))+payload("h"+(scan+432));
+            }
             scan++;
         }
         if (scan<144) { timer.start(method(:measure),75,false); }
@@ -68,7 +73,7 @@ class CloudMap extends RunMap {
     function report() {
         if (token!=null && code==null && !busy && !offline) {send("report",{});}
     }
-    function sameTerrain() { return layerTag.equals(terrain.toString()+"-"+atlas[0][0]+"-"+atlas[1][0]); }
+    function sameTerrain() { return layerTag.equals("vec-"+terrain.toString()+"-"+atlas[0][0]+"-"+atlas[1][0]); }
     function resetPages() {
         page=0;tries=0;layerPage=0;layerTries=0;terrainReady=false;roads=false;
     }
@@ -112,6 +117,7 @@ class CloudMap extends RunMap {
         busy=true;requestedAt=System.getTimer();
         args["op"]=op;
         reporting=op.equals("report");
+        if (reporting && gridReceipt!=null) {args["receipt"]=gridReceipt;}
         if (token!=null) {
             args["token"]=token;
             if (reporting || op.equals("plan") || op.equals("check")) {
@@ -147,7 +153,7 @@ class CloudMap extends RunMap {
             phase="Syncing grid";
             send("pull",{"x"=>planData["x"],"y"=>planData["y"]});
         } else if (!saved && ready && terrain!=0 && !terrainReady && layerTries<8) {
-            send(terrain==1 ? "terrain" : "dem",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>layerPage});
+            send(terrain==1 ? "vterrain" : "vdem",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>layerPage});
         } else if (!saved && ready && !roads && tries<6) {
             send("roads",{"x"=>atlas[0][0],"y"=>atlas[1][0],"page"=>page});
         } else if (ready && !saved && !offline) {report();}
@@ -170,6 +176,7 @@ class CloudMap extends RunMap {
         if (blank && session!=null) { return; }
         if (blank && saved && (token==null || code!=null)) {return;}
         if (rc!=200 || !(d instanceof Lang.Dictionary)) {
+            recentering=false;
             if (!ready) { planning=false; }
             phase=saved ? "Queued" : "Offline · retry";
             offline=true;
@@ -242,6 +249,7 @@ class CloudMap extends RunMap {
             Store.setValue("last",d["bits"].slice(48,96));
             Store.setValue("region",[d["x"],d["y"],d["large"]]);
             install(d["x"],d["y"],d["bits"],d["large"]);
+            gridReceipt=d["receipt"];gridBig=d["bigCount"];gridMini=d["miniCount"];
             sync();
         } else if (status.equals("building")) {
             if (saved) { sync(); return; }
@@ -274,9 +282,17 @@ class CloudMap extends RunMap {
         var reg=Store.getValue("roads") as Lang.Array or Null;
         roads=reg!=null && reg[0]==a && reg[1]==b;
         limited=roads && reg.size()>2 && reg[2]==true;
-        layerTag=terrain.toString()+"-"+a+"-"+b;
+        layerTag="vec-"+terrain.toString()+"-"+a+"-"+b;
         terrainReady=layerTag.equals(Store.getValue("terrain"));
         ready=true; outside=true;lastMove=System.getTimer();
+        if (sport.equals("run")) {
+            recentering=false;
+            area=0; x=48.0; y=48.0;
+            target=null; mini=null;
+            // An installed map is a preview until GPS puts us on it.
+            outside=false;
+            if (good && lastFix!=null) {RunMap.updatePosition(lastFix,lastMove);}
+        }
     }
     function loadTile(id) {
         var entry=Store.getValue("v"+id) as Lang.Array or Null;
@@ -291,6 +307,7 @@ class CloudMap extends RunMap {
     }
     function emptyGrid() {
         if (rx==null) {return;}
+        gridReceipt=null;gridBig=null;gridMini=null;
         blank=true;offline=true;planning=true;pinned=false;
         timer.stop();
         var a=makeAtlas();
@@ -298,7 +315,17 @@ class CloudMap extends RunMap {
         install(rx,ry,a[2][0],a[3][0]);
     }
     function updatePosition(ll,now) {
+        if (sport.equals("run")) {lastFix=ll;}
         if (ready) { RunMap.updatePosition(ll,now); }
+        // GPS can arrive after the saved map, or move while roads download.
+        // Replan once without waiting for the ordinary edge refresh cooldown.
+        if (ready && outside && sport.equals("run") && good && !busy && !offline && !blank && !recentering && !saved && token!=null && code==null) {
+            rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
+            ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
+            lastMove=now; planning=false; recentering=true;
+            sync();
+            return;
+        }
         if (rx==null || (ready && !pinned && good && !busy && (outside || x<10 || y<10 || x>86 || y>86) && (lastMove==0 || now-lastMove>60000))) {
             if (rx!=null) { lastMove=now;planning=false; }
             rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
@@ -307,7 +334,7 @@ class CloudMap extends RunMap {
         }
         if (!ready && offline && rx!=null) {emptyGrid();}
         if (ready) {
-            if (outside && !pinned && (offline || blank) && !busy) {
+            if (outside && (!pinned || sport.equals("run")) && (offline || blank) && !busy) {
                 rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
                 ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
                 emptyGrid();RunMap.updatePosition(ll,now);
@@ -319,8 +346,9 @@ class CloudMap extends RunMap {
         if (!ready && good && rx!=null && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000))) {
             emptyGrid();Ui.requestUpdate(); return;
         }
-        if (ready && outside && session==null && good && !busy && sport.equals("run") && rx!=null) {
-            emptyGrid();Ui.requestUpdate();return;
+        if (ready && outside && session==null && good && sport.equals("run")) {
+            // Wait for the correct area instead of discarding history on START.
+            return;
         }
         if (!ready || (outside && session==null)) {
             if (!busy) {  planning=false; sync(); }
@@ -345,6 +373,12 @@ class CloudMap extends RunMap {
     }
     function onUpdate(dc) {
         if (saved || ready || about) {
+            if (!saved && !about && session==null && sport.equals("run") && outside) {
+                dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();
+                label(dc,155,G.FONT_SMALL,good ? "Centering map" : "Waiting for GPS",0x60f6d1);
+                label(dc,214,G.FONT_XTINY,good ? "Keep phone nearby" : "Go outdoors",G.COLOR_WHITE);
+                return;
+            }
             RunMap.onUpdate(dc);
             if (about) {label(dc,340,G.FONT_XTINY,space(),0x60f6d1);}
             if (blank && session!=null && session.isRecording() && !about) {
@@ -353,6 +387,13 @@ class CloudMap extends RunMap {
                 label(dc,24,G.FONT_XTINY,"RUN · EST.",0xffcc43);
             }
             if (ready && !saved && !about && session==null) {
+                if (sport.equals("run") && gridReceipt!=null) {
+                    // Replace idle distance only. Keep run distance during recording.
+                    dc.setColor(0x102433,0x102433);
+                    dc.fillRectangle(0,0,dc.getWidth(),82*dc.getHeight()/390);
+                    label(dc,24,G.FONT_XTINY,pinned ? "Saved area" : "GPS area",0x96d9ff);
+                    label(dc,57,G.FONT_XTINY,gridBig+" large / "+gridMini+" mini",0x60f6d1);
+                }
                 dc.setColor(0x061116,0x061116);
                 dc.fillRectangle(0,347*dc.getHeight()/390,dc.getWidth(),dc.getHeight());
                 label(dc,361,G.FONT_XTINY,warning()!=null ? warning() : blank ? "No history" : offline ? "Offline grid" : (roads ? "Map ready" : (tries>=6 ? "Grid only" : "Loading roads")),0x9caeb6);

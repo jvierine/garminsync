@@ -114,6 +114,48 @@ def pack(a):
     return base64.b64encode(out).decode()
 
 
+def rectangles(a):
+    """Losslessly partition each class into non-overlapping vector rectangles."""
+    active = {}
+    for y, row in enumerate(a):
+        start = 0
+        current = {}
+        for end in [*list(np.flatnonzero(np.diff(row)) + 1), len(row)]:
+            c = int(row[start])
+            if c:
+                edge = (start, int(end), c)
+                current[edge] = active.pop(edge, y)
+            start = int(end)
+        for (left, right, c), top in active.items():
+            yield left, top, right - left, y - top, c
+        active = current
+    for (left, right, c), top in active.items():
+        yield left, top, right - left, len(a) - top, c
+
+
+def pack_vectors(a):
+    # Each 32x32 quadrant fits a storage key even for a checkerboard.
+    assert a.shape == (32, 32)
+    out = bytearray()
+    for x, y, w, h, c in rectangles(a):
+        v = x | (y << 5) | ((w - 1) << 10) | ((h - 1) << 15) | (c << 20)
+        out.extend(v.to_bytes(3, "little"))
+    return base64.b64encode(out).decode()
+
+
+def vector_preview(a):
+    paths = [[] for _ in COLORS]
+    for x, y, w, h, c in rectangles(a):
+        paths[c].append(f"M{x} {y}h{w}v{h}h-{w}Z")
+    return dict(
+        paths=[
+            [f"#{color:06x}", "".join(path)]
+            for color, path in zip(COLORS, paths)
+            if path
+        ]
+    )
+
+
 def generate(kind, x, y):
     root = Path("cache")
     dest = root / f"{kind}-{x}-{y}"
@@ -121,22 +163,22 @@ def generate(kind, x, y):
     if dest.exists() or (stamp.exists() and time.time() - stamp.stat().st_mtime < 12):
         return
     stamp.touch()
-    a = nve(x, y) if kind == "terrain" else dem(x, y)
-    preview = Image.fromarray(a)
-    preview.putpalette([v >> s & 255 for v in COLORS for s in (16, 8, 0)])
-    img = io.BytesIO()
-    preview.save(img, format="PNG", transparency=0)
+    vector = kind in ("vterrain", "vdem")
+    a = nve(x, y) if kind in ("terrain", "vterrain") else dem(x, y)
     pages = [[]]
     size = 0
+    side = 32 if vector else 64
+    n = 768 // side
+    mid = (n - 1) / 2
     for i in sorted(
-        range(144), key=lambda i: (i % 12 - 5.5) ** 2 + (i // 12 - 5.5) ** 2
+        range(n * n), key=lambda i: (i % n - mid) ** 2 + (i // n - mid) ** 2
     ):
-        l = i % 12 * 64
-        t = i // 12 * 64
-        part = a[t : t + 64, l : l + 64]
+        l = i % n * side
+        t = i // n * side
+        part = a[t : t + side, l : l + side]
         if not part.any():
             continue
-        row = pack(part)
+        row = pack_vectors(part) if vector else pack(part)
         if size + len(row) > 11000:
             pages.append([])
             size = 0
@@ -145,9 +187,8 @@ def generate(kind, x, y):
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         p = Path(tmp) / "output"
         p.mkdir()
-        (p / "preview.json").write_text(
-            json.dumps(dict(image=base64.b64encode(img.getvalue()).decode()))
-        )
+        if vector:
+            (p / "preview.json").write_text(json.dumps(vector_preview(a)))
         for i, rows in enumerate(pages):
             (p / f"{i}.json").write_text(
                 json.dumps(dict(status="terrain", rows=rows, more=i < len(pages) - 1))

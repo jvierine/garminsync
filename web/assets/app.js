@@ -168,6 +168,7 @@ async function testSync(pairing = false) {
       connected = true;
       user.devices = devices;
       renderWatches();
+      window.checkDelivery?.();
       const r = fresh[2];
       result.textContent =
         r.model.toUpperCase() +
@@ -381,6 +382,7 @@ async function refresh(recenter = false) {
   $("big").textContent = big.toLocaleString();
   $("mini").textContent = (user.cells.length - big).toLocaleString();
   renderWatches();
+  window.checkDelivery?.();
   if (location.hash === "#link") {
     history.replaceState(null, "", location.pathname);
     openLink();

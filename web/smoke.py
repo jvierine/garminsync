@@ -54,6 +54,19 @@ try:
     for _ in range(2):
         assert watch("push", keys=["p65536/65536", "65537/65537"])["status"] == "saved"
     grid = watch("pull", x=65536, y=65536)
+    assert grid["bigCount"] == grid["miniCount"] == 1
+    def delivery():
+        return call(a, "delivery", {})["watches"][0]
+    assert delivery()["received"] is None
+    assert call(b, "delivery", {})["watches"] == []
+    watch("report", report=report, receipt="stale")
+    assert delivery()["received"] is None
+    watch("report", report=report, receipt=grid["receipt"])
+    assert delivery()["received"] and delivery()["matches"]
+    assert delivery()["roads"] == "partial"
+    call(a, "plan", dict(sport="run",x=8,y=8))
+    assert not delivery()["matches"]
+    call(a, "plan", dict(sport="run"))
     assert grid["bits"][1][1] == "1" and grid["large"][0][0] == "1"
     assert len(call(a, "me", {})["cells"]) == 2
     assert not call(b, "me", {})["cells"]
@@ -66,6 +79,7 @@ try:
     kml = b"<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 0.002746582,0 0.002746582,-0.002746582 0,-0.002746582 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>"
     assert call(a, "kml", kml)["added"] == 1
     assert call(a, "kml", kml)["added"] == 0
+    assert delivery()["expectedMini"] > delivery()["mini"]
     # Minimal FIT activity with file_id and one timestamped record.
     data = bytes.fromhex(
         "40 00 00 0000 01 00 01 00 00 04 41 00 00 1400 03 fd 04 86 00 04 85 01 04 85 01"

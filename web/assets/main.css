@@ -632,3 +632,138 @@ dialog h2 {
     grid-template-columns: 1fr;
   }
 }
+.tilerun #dashboard {
+  padding: 0 0 12px;
+}
+.tilerun .stats {
+  gap: 16px;
+  margin: 0 0 16px;
+}
+.tilerun .stats strong {
+  margin-right: auto;
+  font-size: 1.3rem;
+}
+.tilerun .stats b {
+  font-size: 1.45rem;
+}
+.tilerun .stats span {
+  font-size: 0.94rem;
+}
+.runDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 355px;
+  gap: 18px;
+  align-items: start;
+}
+.watchSide {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+}
+.watchSide h3 {
+  margin: 0 0 14px;
+  font-size: 1.25rem;
+}
+.watchSide .setup,
+.runDesk .tools {
+  gap: 7px;
+  margin: 12px 0 0;
+}
+.runDesk button,
+.runDesk select,
+.tilerun #refresh {
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+.runDesk #linkPanel {
+  padding: 12px;
+  border-radius: 12px;
+}
+.runDesk #linkPanel h3 {
+  margin-top: 0;
+}
+.runDesk #legend {
+  font-size: 0.88rem;
+  color: #49625c;
+  margin: 8px 0;
+}
+.runDesk details {
+  border-top: 1px solid var(--line);
+  margin: 16px 0 0;
+  padding: 14px 0 0;
+}
+.runDesk #planState,
+.runDesk #testResult,
+.runDesk #linkPanel {
+  font-size: 0.9rem;
+}
+#delivery > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 7px 0;
+  font-size: 0.88rem;
+}
+#delivery > div:first-child {
+  padding: 10px;
+  border-radius: 9px;
+  background: #f2f5ef;
+}
+#delivery span {
+  text-align: right;
+}
+#delivery b {
+  flex-shrink: 0;
+}
+#delivery .ok {
+  color: #006955;
+}
+#delivery > div:last-child:not(.ok) span {
+  text-align: left;
+}
+.tilerun details > summary {
+  cursor: pointer;
+}
+.tilerun #guide {
+  margin-top: 18px;
+}
+@media (max-width: 850px) {
+  .runDesk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .watchSide {
+    grid-row: 1;
+    padding: 14px;
+  }
+  .tilerun .stats {
+    gap: 10px;
+  }
+  .tilerun .stats strong {
+    display: none;
+  }
+  .tilerun .stats b {
+    font-size: 1.12rem;
+  }
+  .tilerun .stats span {
+    font-size: 0.84rem;
+  }
+  .tilerun #refresh {
+    margin-left: auto;
+  }
+  #delivery > div {
+    padding: 4px 0;
+  }
+  .runDesk #map {
+    height: 48svh;
+  }
+}
+#mapSize {
+  white-space: pre-line;
+  font-size: 0.88rem;
+  background: #e9f3ee;
+  border-radius: 10px;
+  padding: 12px;
+}

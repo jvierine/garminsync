@@ -99,7 +99,7 @@ def roads(x, y):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("terrain", "dem"):
+    if sys.argv[1] in ("terrain", "dem", "vterrain", "vdem"):
         from terrain import generate
 
         generate(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))

@@ -78,18 +78,25 @@ class Alpine extends CloudMap {
     }
     // Read the same 64 x 64 raster cell that the position marker covers.
     var lastCell=-1,lastClass=0;
+    function shapes(id) {
+        var e=Store.getValue("h"+id) as Lang.Array or Null;
+        if (e==null || !e[0].equals(layerTag)) {return null;}
+        return Codec.convertEncodedString(e[1],{:fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,:toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY});
+    }
     function terrainClass() {
         var gx=(x*8).toNumber(),gy=(y*8).toNumber();
         var cell=gy*768+gx;
         if (cell==lastCell) {return lastClass;}
-        var e=Store.getValue("h"+(gy/64*12+gx/64)) as Lang.Array or Null;
+        var packed=shapes(gy/32*24+gx/32);
         var value=0;
-        if (e!=null && e[0].equals(layerTag)) {
-            var dataRow=Codec.convertEncodedString(e[1],{:fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,:toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY}) as Lang.ByteArray;
-            var offset=(gy%64)*64+gx%64;
-            for (var i=0;i<dataRow.size();i++) {
-                offset-=dataRow[i]%16+1;
-                if (offset<0) {value=dataRow[i]/16;break;}
+        if (packed!=null) {
+            var u=gx%32,v=gy%32;
+            for (var i=0;i<packed.size();i+=3) {
+                var rect=packed[i]+packed[i+1]*256+packed[i+2]*65536;
+                var dx=u-rect%32,dy=v-(rect/32)%32;
+                if (dx>=0 && dy>=0 && dx<=(rect/1024)%32 && dy<=(rect/32768)%32) {
+                    value=rect/1048576;break;
+                }
             }
         }
         lastCell=cell;lastClass=value;
@@ -109,29 +116,33 @@ class Alpine extends CloudMap {
         var low=(terrain==1 ? 30 : 25)+(band-1)*5;
         return (terrain==1 ? "NVE " : "DEM ")+low+(band==5 ? "°+" : "-"+(low+5)+"°");
     }
-    // Render the encoded terrain a few rows at a time inside the map cache.
+    // Four quadrants of vector rectangles per road tile. Resume mid-list
+    // on the next frame to keep dense areas within the watch time budget.
     function hasLayer(){return terrainReady && terrain!=0;}
     function paint(dc,tile,span) {
         if (!terrainReady || terrain==0 || !sameTerrain()) { return true; }
-        if (shade==null) {
-            var e=Store.getValue("h"+tile[0]) as Lang.Array or Null;
-            if (e==null || !e[0].equals(layerTag)) { return true; }
-            shade=Codec.convertEncodedString(e[1],{:fromRepresentation=>Codec.REPRESENTATION_STRING_BASE64,:toRepresentation=>Codec.REPRESENTATION_BYTE_ARRAY});
-            shadePos=0;shadeIndex=0;
-        }
-        var budget=320;
-        while (shadeIndex<shade.size() && budget>0) {
-            var b=shade[shadeIndex]; shadeIndex++;budget--;
-            var n=b%16+1,c=b/16;
-            if (c>0) {
-                var l=tile[1]+(shadePos%64)*span/64,t=tile[2]+(shadePos/64)*span/64;
-                dc.setColor(colors[c],G.COLOR_TRANSPARENT);
-                dc.fillRectangle(l,t,n*span/64,span/64);
+        if (shade==null) {shadePos=0;}
+        var budget=150;
+        while (shadePos<4) {
+            var qx=shadePos%2,qy=shadePos/2;
+            if (shade==null) {
+                shade=shapes((tile[0]/12*2+qy)*24+tile[0]%12*2+qx);
+                shadeIndex=0;
+                if (shade==null) {shadePos++;continue;}
             }
-            shadePos+=n;
+            while (shadeIndex<shade.size()) {
+                if (budget<=0) {return false;}
+                var r=shade[shadeIndex]+shade[shadeIndex+1]*256+shade[shadeIndex+2]*65536;
+                shadeIndex+=3; budget--;
+                var u=qx*32+r%32,v=qy*32+(r/32)%32;
+                var w=(r/1024)%32+1,h=(r/32768)%32+1;
+                var l=u*span/64,t=v*span/64;
+                dc.setColor(colors[r/1048576],G.COLOR_TRANSPARENT);
+                dc.fillRectangle(tile[1]+l,tile[2]+t,((u+w)*span+63)/64-l,((v+h)*span+63)/64-t);
+            }
+            shadePos++;shade=null;
         }
-        if (shadeIndex<shade.size()) { return false; }
-        shade=null; return true;
+        return true;
     }
     function hazard(dc,px,py) {
         // Draw the sign independently of the watch's font and Unicode support.
