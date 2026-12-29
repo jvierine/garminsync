@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+remote() { /home/j/.local/bin/servers ssh pikos "$@"; }
+test "$(remote hostname)" = vierinen
+test "$(find downloads -name TRSYNC.PRG | wc -l)" = 12
+cargo build --locked --release
+tar -czf - assets downloads worker.py -C deploy route.py tilerun.service tilerun-route.service tilerun-route.timer -C ../target/release tilerun -C ../../../tiles history.py tracks.py maps.py | remote 'set -eu
+umask 077
+mkdir -p ~/tilerun/cache ~/.config/systemd/user
+cd ~/tilerun
+tmp=$(mktemp -d)
+trap "rm -rf -- $tmp" EXIT
+tar xzf - -C "$tmp"
+cp "$tmp"/*.service "$tmp"/*.timer ~/.config/systemd/user/
+cp -r "$tmp"/{assets,downloads,*.py} .
+install -m 700 "$tmp/tilerun" tilerun.new
+mv tilerun.new tilerun
+systemctl --user daemon-reload
+systemctl --user enable tilerun.service tilerun-route.timer
+systemctl --user restart tilerun.service
+curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:18774/tilerun/ >/dev/null
+systemctl --user start tilerun-route.service tilerun-route.timer'

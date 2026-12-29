@@ -1,0 +1,217 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let user, map, grid, registering, timeout;
+function notify(s) {
+  $("notice").hidden = false;
+  $("notice").textContent = s;
+  clearTimeout(timeout);
+  timeout = setTimeout(() => ($("notice").hidden = true), 6000);
+}
+async function api(action, data = {}) {
+  const file = data instanceof File;
+  const res = await fetch("api/" + action, {
+    method: "POST",
+    headers: {
+      "Content-Type": file ? "application/octet-stream" : "application/json",
+    },
+    body: file ? data : JSON.stringify(data),
+  });
+  if (res.status === 401 && action === "me") return null;
+  if (res.status === 413) throw Error("Choose a file smaller than 16 MiB.");
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error || "Request failed");
+  return result;
+}
+window.addEventListener("unhandledrejection", (e) => notify(e.reason.message));
+function auth(create) {
+  registering = create;
+  $("title").textContent = $("submit").textContent = create
+    ? "Create account"
+    : "Sign in";
+  $("switch").textContent = create ? "Sign in" : "Create account";
+  $("credentials").elements.password.autocomplete = create
+    ? "new-password"
+    : "current-password";
+  $("problem").textContent = "";
+  $("auth").showModal();
+}
+$("join").onclick = () => auth(true);
+$("account").onclick = async () => {
+  if (!user) return auth(false);
+  await api("logout");
+  location.reload();
+};
+$("remove").onclick = async () => {
+  if (
+    confirm("Permanently delete all coverage, your account and watch links?")
+  ) {
+    await api("delete");
+    location.reload();
+  }
+};
+$("switch").onclick = () => auth(!registering);
+document.querySelector(".close").onclick = () => $("auth").close();
+$("credentials").onsubmit = async (e) => {
+  e.preventDefault();
+  $("submit").disabled = true;
+  try {
+    await api(
+      registering ? "register" : "login",
+      Object.fromEntries(new FormData(e.target)),
+    );
+    e.target.reset();
+    $("auth").close();
+    await refresh();
+    window.scrollTo(0, 0);
+  } catch (err) {
+    $("problem").textContent = err.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+};
+$("model").onchange = () => {
+  const model = $("model").value;
+  $("downloadPrg").href = "downloads/" + model + "/TRSYNC.PRG";
+  $("controls").textContent = model.startsWith("fr")
+    ? "Buttons only. START starts, pauses or resumes. BACK switches target during a run and saves when paused. UP and DOWN zoom."
+    : "Experimental touch controls. Tap the upper half to start, pause or resume. Tap the lower half while running to switch targets. Swipe up or down to zoom. Hold while paused to save.";
+};
+$("model").onchange();
+$("pair").onsubmit = async (e) => {
+  e.preventDefault();
+  await api("pair", { code: e.target.elements.code.value });
+  e.target.reset();
+  notify("Linked. Keep the watch app open.");
+  await refresh();
+};
+$("files").onchange = async (e) => {
+  const list = [...e.target.files];
+  e.target.value = "";
+  let added = 0,
+    failed = [];
+  for (const [i, file] of list.entries()) {
+    $("report").textContent = "Importing " + (i + 1) + " of " + list.length;
+    try {
+      const kind = file.name.split(".").pop().toLowerCase();
+      if (!["kml", "fit", "gpx"].includes(kind))
+        throw Error("Unsupported format");
+      if (file.size > 16777216) throw Error("Over 16 MiB");
+      added += (await api(kind, file)).added;
+    } catch (err) {
+      failed.push(file.name + " — " + err.message);
+    }
+  }
+  $("report").textContent = added + " new grid cells. " + failed.join(" ");
+  await refresh(true);
+};
+function fit() {
+  if (!user.cells.length) {
+    map.setView([25, 5], 2);
+    return;
+  }
+  const bounds = L.latLngBounds();
+  for (const [big, x, y] of user.cells) {
+    const step = big ? 8 : 1;
+    bounds.extend(map.unproject([x, y], 9));
+    bounds.extend(map.unproject([x + step, y + step], 9));
+  }
+  map.fitBounds(bounds, { padding: [26, 26], maxZoom: 16 });
+}
+function draw() {
+  const step =
+    $("scale").value === "auto"
+      ? map.getZoom() >= 14
+        ? 1
+        : 8
+      : Number($("scale").value);
+  $("legend").textContent =
+    (step === 1 ? "Minis" : "Large tiles") +
+    " · Teal shows visited cells. Clear cells are unexplored. Zoom in to see boundaries.";
+  grid.redraw();
+}
+function init() {
+  map = L.map("map", { minZoom: 2, maxZoom: 19 }).setView([25, 5], 2);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+  }).addTo(map);
+  grid = L.gridLayer({ noWrap: true });
+  grid.createTile = ({ x, y, z }) => {
+    const el = document.createElement("canvas");
+    el.width = el.height = 256;
+    const c = el.getContext("2d");
+    const step =
+      $("scale").value === "auto"
+        ? z >= 14
+          ? 1
+          : 8
+        : Number($("scale").value);
+    const f = 2 ** (z - 9),
+      w = f * step;
+    c.strokeStyle = "rgba(12,49,43,.34)";
+    if (w >= 10) {
+      for (let i = 0; i < 256; i += w) {
+        c.strokeRect(i + 0.5, 0, 0, 256);
+        c.strokeRect(0, i + 0.5, 256, 0);
+      }
+    }
+    c.fillStyle = "rgba(0,159,126,.48)";
+    for (const [big, a, b] of user.cells) {
+      if (big !== (step === 8 ? 1 : 0)) continue;
+      const u = a * f - 256 * x,
+        v = b * f - 256 * y;
+      if (u >= 256 || v >= 256 || u + w <= 0 || v + w <= 0) continue;
+      c.fillRect(u, v, Math.max(w, 3), Math.max(w, 3));
+    }
+    return el;
+  };
+  grid.addTo(map);
+  map.on("zoomend", draw);
+  $("scale").onchange = draw;
+  $("fit").onclick = fit;
+  $("locate").onclick = () => map.locate({ setView: true, maxZoom: 16 });
+  map.on("locationerror", () =>
+    notify("Location unavailable. Pan and zoom instead."),
+  );
+}
+async function refresh(recenter = false) {
+  user = await api("me");
+  if (!user) {
+    if (map) location.reload();
+    return;
+  }
+  $("dashboard").hidden = $("remove").hidden = false;
+  $("home").hidden = true;
+  $("account").textContent = "Sign out";
+  $("who").textContent = user.name;
+  const big = user.cells.reduce((n, c) => n + c[0], 0);
+  $("big").textContent = big.toLocaleString();
+  $("mini").textContent = (user.cells.length - big).toLocaleString();
+  $("devices").replaceChildren();
+  user.devices.forEach(([id, stamp], i) => {
+    const row = document.createElement("p"),
+      remove = document.createElement("button");
+    row.textContent =
+      "Watch " +
+      (i + 1) +
+      " · " +
+      (stamp ? new Date(stamp * 1000).toLocaleString() : "Awaiting sync");
+    remove.textContent = "Unlink";
+    remove.onclick = async () => {
+      if (confirm("Unlink watch? Unsynced tiles on this device may be lost.")) {
+        await api("revoke", { id });
+        await refresh();
+      }
+    };
+    row.append(remove);
+    $("devices").append(row);
+  });
+  if (!map) {
+    init();
+    fit();
+  } else if (recenter) fit();
+  draw();
+}
+$("refresh").onclick = () => refresh(true);
+refresh();

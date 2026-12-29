@@ -1,0 +1,14 @@
+[Unit]
+Description=Tile Run account and watch sync
+[Service]
+WorkingDirectory=%h/tilerun
+ExecStart=%h/tilerun/tilerun
+Environment=OPENBLAS_NUM_THREADS=1 TILERUN_ROADS=1
+EnvironmentFile=-%h/tilerun/settings
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=1500M
+TasksMax=80
+[Install]
+WantedBy=default.target

@@ -1,0 +1,413 @@
+use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
+use axum::{
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use rand::{rngs::OsRng, RngCore};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    io::Write,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex},
+    time::Instant,
+};
+use tower_http::services::ServeDir;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+type Limits = Arc<Mutex<HashMap<(String, bool), (Instant, u32)>>>;
+fn db() -> Result<Connection> {
+    let c = Connection::open("tiles.sqlite")?;
+    c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
+    Ok(c)
+}
+fn hash(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s))
+}
+fn secret() -> String {
+    let mut b = [0; 32];
+    OsRng.fill_bytes(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+fn fail(n: u16, s: &str) -> Response {
+    (StatusCode::from_u16(n).unwrap(), Json(json!({"error":s}))).into_response()
+}
+fn cookie(t: &str, age: u32) -> Response {
+    ([(header::SET_COOKIE,format!("__Secure-tilerun={t}; Secure; HttpOnly; SameSite=Strict; Path=/tilerun/; Max-Age={age}"))],Json(json!({"ok":true}))).into_response()
+}
+fn arg<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or_default()
+}
+fn header_str<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
+    h.get(k).and_then(|s| s.to_str().ok()).unwrap_or_default()
+}
+fn insert(c: &mut Connection, u: i64, keys: &Value) -> Result<usize> {
+    let a = keys.as_array().ok_or("invalid list")?;
+    if a.len() > 500000 {
+        return Err("too many tiles".into());
+    }
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let mut count = 0;
+    {
+        let mut q = tx.prepare("INSERT OR IGNORE INTO cells VALUES(?,?,?,?)")?;
+        for k in a {
+            let key = k.as_str().ok_or("invalid cell")?;
+            let big = key.starts_with('p');
+            let (x, y) = key
+                .strip_prefix('p')
+                .unwrap_or(key)
+                .split_once('/')
+                .ok_or("invalid cell")?;
+            let (x, y) = (x.parse::<u32>()?, y.parse::<u32>()?);
+            if x >= 131072 || y >= 131072 || big && (x % 8 != 0 || y % 8 != 0) {
+                return Err("invalid coordinate".into());
+            }
+            count += q.execute(params![u, big, x, y])?;
+        }
+    }
+    if tx.query_row("SELECT count(*) FROM cells WHERE uid=?", [u], |r| {
+        r.get::<_, i64>(0)
+    })? > 500000
+    {
+        return Err("limit".into());
+    }
+    tx.commit()?;
+    Ok(count)
+}
+fn worker(mode: &str, data: &[u8]) -> Result<Value> {
+    let mut child = Command::new("timeout")
+        .args(["40", ".venv/bin/python", "worker.py", mode])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let written = child.stdin.take().unwrap().write_all(data);
+    let out = child.wait_with_output()?;
+    written?;
+    if !out.status.success() {
+        return Err("bad file".into());
+    }
+    Ok(serde_json::from_slice(&out.stdout)?)
+}
+fn device(mut c: Connection, v: &Value) -> Result<Response> {
+    let op = arg(v, "op");
+    if op == "pair" {
+        let token = secret();
+        let code = format!("{:08X}", OsRng.next_u32());
+        c.execute(
+            "INSERT INTO devices(token,code,expires) VALUES(?,?,unixepoch()+600)",
+            params![hash(&token), hash(&code)],
+        )?;
+        return Ok(Json(json!({"token":token,"code":code})).into_response());
+    }
+    let t = hash(arg(v, "token"));
+    let uid: Option<Option<i64>> = c
+        .query_row(
+            "SELECT uid FROM devices WHERE token=? AND expires>unixepoch()",
+            [&t],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let u = match uid {
+        Some(Some(u)) => u,
+        Some(None) => return Ok(Json(json!({"status":"pending"})).into_response()),
+        None => return Ok(Json(json!({"status":"expired"})).into_response()),
+    };
+    if op == "check" {
+        return Ok(Json(json!({"status":"linked"})).into_response());
+    }
+    if op == "push" {
+        if insert(&mut c, u, &v["keys"]).is_err() {
+            return Ok(fail(400, "Invalid tiles or account limit reached"));
+        }
+        c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [&t])?;
+        return Ok(Json(json!({"status":"saved"})).into_response());
+    }
+    let coord = |k: &str| {
+        v[k].as_i64()
+            .filter(|n| (0..=130976).contains(n) && n % 8 == 0)
+    };
+    let (Some(x), Some(y)) = (coord("x"), coord("y")) else {
+        return Ok(fail(400, "Invalid region"));
+    };
+    if op == "roads" {
+        let page = v["page"].as_u64().unwrap_or(0);
+        let path = format!("cache/{x}-{y}/{page}.json");
+        if let Ok(bytes) = std::fs::read(path) {
+            return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
+        }
+        if page == 0 && std::env::var_os("TILERUN_ROADS").is_some() {
+            Command::new("flock")
+                .args([
+                    "-n",
+                    "cache/lock",
+                    "timeout",
+                    "170",
+                    ".venv/bin/python",
+                    "worker.py",
+                    "roads",
+                    &x.to_string(),
+                    &y.to_string(),
+                ])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map(|mut p| std::thread::spawn(move || p.wait()))?;
+        }
+        return Ok(Json(json!({"status":"building"})).into_response());
+    }
+    if op != "pull" {
+        return Ok(fail(400, "Invalid operation"));
+    }
+    let mut grids = [vec![vec![b'0'; 96]; 96], vec![vec![b'0'; 12]; 12]];
+    let mut q=c.prepare("SELECT big,x-?2,y-?3 FROM cells WHERE uid=?1 AND x BETWEEN ?2 AND ?2+95 AND y BETWEEN ?3 AND ?3+95")?;
+    let mut rows = q.query(params![u, x, y])?;
+    while let Some(r) = rows.next()? {
+        let b: usize = r.get(0)?;
+        let s = if b == 1 { 8 } else { 1 };
+        grids[b][r.get::<_, usize>(2)? / s][r.get::<_, usize>(1)? / s] = b'1';
+    }
+    let [bits, large] = grids.map(|a| {
+        a.into_iter()
+            .map(|r| String::from_utf8(r).unwrap())
+            .collect::<Vec<_>>()
+    });
+    c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [t])?;
+    Ok(Json(json!({"status":"ok","x":x,"y":y,"bits":bits,"large":large})).into_response())
+}
+fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
+    let mut c = db()?;
+    let import = matches!(action, "fit" | "gpx" | "kml");
+    let v = if import {
+        Value::Null
+    } else {
+        if data.len() > 65536
+            || header_str(&h, "content-type").split(';').next() != Some("application/json")
+        {
+            return Ok(fail(400, "Expected JSON"));
+        }
+        let Ok(v) = serde_json::from_slice(&data) else {
+            return Ok(fail(400, "Invalid JSON"));
+        };
+        v
+    };
+    if action == "device" {
+        return device(c, &v);
+    }
+    if header_str(&h, "origin") != "https://pikos.org" {
+        return Ok(fail(403, "Invalid origin"));
+    }
+    if action == "register" || action == "login" {
+        let name = arg(&v, "name").trim().to_ascii_lowercase();
+        let pw = arg(&v, "password");
+        if !(3..=32).contains(&name.len())
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            || !(12..=256).contains(&pw.len())
+        {
+            return Ok(fail(
+                400,
+                "Use 3–32 letters, digits, _ or - and a password of 12–256 characters",
+            ));
+        }
+        let a = Argon2::default();
+        let u = if action == "register" {
+            let digest = a
+                .hash_password(pw.as_bytes(), &SaltString::generate(&mut OsRng))
+                .map_err(|_| "password")?
+                .to_string();
+            if c.execute(
+                "INSERT OR IGNORE INTO users(name,digest) VALUES(?,?)",
+                params![name, digest],
+            )? == 0
+            {
+                return Ok(fail(409, "Username unavailable"));
+            }
+            c.last_insert_rowid()
+        } else {
+            let row = c
+                .query_row("SELECT id,digest FROM users WHERE name=?", [name], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                })
+                .optional()?;
+            let denied = || fail(401, "Check your username and password");
+            let Some((id, digest)) = row else {
+                return Ok(denied());
+            };
+            if a.verify_password(
+                pw.as_bytes(),
+                &PasswordHash::new(&digest).map_err(|_| "password")?,
+            )
+            .is_err()
+            {
+                return Ok(denied());
+            }
+            id
+        };
+        let t = secret();
+        c.execute(
+            "INSERT INTO sessions VALUES(?,?,unixepoch()+2592000)",
+            params![hash(&t), u],
+        )?;
+        return Ok(cookie(&t, 2592000));
+    }
+    let t = hash(
+        header_str(&h, "cookie")
+            .split(';')
+            .find_map(|p| p.trim().strip_prefix("__Secure-tilerun="))
+            .unwrap_or(""),
+    );
+    let Some(u) = c
+        .query_row(
+            "SELECT uid FROM sessions WHERE token=? AND expires>unixepoch()",
+            [&t],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+    else {
+        return Ok(fail(401, "Sign in first"));
+    };
+    let result = match action {
+        "logout" => {
+            c.execute("DELETE FROM sessions WHERE token=?", [t])?;
+            return Ok(cookie("", 0));
+        }
+        "delete" => {
+            c.execute("DELETE FROM users WHERE id=?", [u])?;
+            return Ok(cookie("", 0));
+        }
+        "pair" => {
+            let code = hash(&arg(&v, "code").trim().to_ascii_uppercase());
+            if c.execute("UPDATE devices SET uid=?,code=NULL,expires=unixepoch()+31536000 WHERE code=? AND uid IS NULL AND expires>unixepoch()",params![u,code])?!=1{return Ok(fail(400,"Invalid or expired code"))}
+            json!({"ok":true})
+        }
+        "revoke" => {
+            c.execute(
+                "DELETE FROM devices WHERE uid=? AND id=?",
+                params![u, v["id"].as_i64()],
+            )?;
+            json!({"ok":true})
+        }
+        "me" => {
+            let name: String =
+                c.query_row("SELECT name FROM users WHERE id=?", [u], |r| r.get(0))?;
+            let devices = c
+                .prepare("SELECT id,synced FROM devices WHERE uid=? AND expires>unixepoch()")?
+                .query_map([u], |r| Ok([r.get::<_, i64>(0)?, r.get(1)?]))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let cells = c
+                .prepare("SELECT big,x,y FROM cells WHERE uid=?")?
+                .query_map([u], |r| Ok([r.get::<_, u32>(0)?, r.get(1)?, r.get(2)?]))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            json!({"name":name,"devices":devices,"cells":cells})
+        }
+        _ if import => {
+            let Ok(keys) = worker(action, &data) else {
+                return Ok(fail(
+                    400,
+                    "Could not read coverage. Check the format and GPS data.",
+                ));
+            };
+            let Ok(n) = insert(&mut c, u, &keys) else {
+                return Ok(fail(400, "Invalid coverage or 500,000 tile limit reached"));
+            };
+            json!({"added":n})
+        }
+        _ => return Ok(fail(404, "Not found")),
+    };
+    Ok(Json(result).into_response())
+}
+static JOBS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
+async fn api(
+    State(limits): State<Limits>,
+    Path(a): Path<String>,
+    h: HeaderMap,
+    data: Bytes,
+) -> Response {
+    let strict = matches!(a.as_str(), "register" | "login" | "pair")
+        || (a == "device"
+            && data.len() <= 65536
+            && serde_json::from_slice::<Value>(&data).is_ok_and(|v| v["op"] == "pair"));
+    let ip = header_str(&h, "x-forwarded-for")
+        .rsplit(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_owned();
+    {
+        let mut l = limits.lock().unwrap();
+        l.retain(|_, (at, _)| at.elapsed().as_secs() < 60);
+        let (_, n) = l.entry((ip, strict)).or_insert((Instant::now(), 0));
+        *n += 1;
+        if *n > if strict { 20 } else { 240 } {
+            return fail(429, "Try again in a minute");
+        }
+    }
+    let Ok(slot) = JOBS.try_acquire() else {
+        return fail(503, "Busy, retry shortly");
+    };
+    let mut r = tokio::task::spawn_blocking(move || {
+        let _guard = slot;
+        handle(&a, h, data)
+    })
+    .await
+    .ok()
+    .and_then(|r| r.ok())
+    .unwrap_or_else(|| fail(500, "Request failed"));
+    r.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    r
+}
+async fn home() -> impl IntoResponse {
+    let link = std::env::var("TILERUN_DONATE_URL")
+        .ok()
+        .filter(|s| {
+            [
+                "https://github.com/sponsors/",
+                "https://ko-fi.com/",
+                "https://www.paypal.com/donate/",
+                "https://buy.stripe.com/",
+            ]
+            .iter()
+            .any(|p| s.starts_with(p))
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b":/._-?=&".contains(&b))
+        })
+        .map(|s| format!(r#"<a class="donate" href="{s}" rel="noreferrer">♡ Donate</a>"#))
+        .unwrap_or_default();
+    ([(header::CONTENT_SECURITY_POLICY,"default-src 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(include_str!("../index.html").replace("<!--donate-->",&link)))
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    db()?.execute_batch("PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);
+ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT,token TEXT UNIQUE,uid INTEGER REFERENCES users ON DELETE CASCADE,code TEXT UNIQUE,expires INTEGER,synced INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS cells(uid INTEGER REFERENCES users ON DELETE CASCADE,big INTEGER,x INTEGER,y INTEGER,PRIMARY KEY(uid,big,x,y)) WITHOUT ROWID;")?;
+    tokio::spawn(async {
+        loop {
+            let _=db().and_then(|c|Ok(c.execute_batch("DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();")?));
+            tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        }
+    });
+    let app = Router::new()
+        .route(
+            "/tilerun",
+            get(|| async { Redirect::permanent("/tilerun/") }),
+        )
+        .route("/tilerun/", get(home))
+        .nest_service("/tilerun/assets", ServeDir::new("assets"))
+        .nest_service("/tilerun/downloads", ServeDir::new("downloads"))
+        .route("/tilerun/api/{action}", post(api))
+        .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
+        .with_state(Limits::default());
+    axum::serve(tokio::net::TcpListener::bind("127.0.0.1:18774").await?, app).await?;
+    Ok(())
+}

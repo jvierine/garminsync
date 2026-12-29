@@ -1,0 +1,68 @@
+"""Exercise a deployed instance using disposable accounts and synthetic coverage."""
+
+import secrets, requests, struct
+from pathlib import Path
+
+site = "https://pikos.org/tilerun/"
+assert requests.get(site[:-1]).url == site
+for prg in Path(__file__).parent.glob("downloads/*/TRSYNC.PRG"):
+    r = requests.get(site + "downloads/" + prg.parent.name + "/TRSYNC.PRG")
+    assert r.content == prg.read_bytes(), prg.parent.name
+print("Watch downloads verified")
+
+
+def call(s, action, data, expected=200):
+    kw = {"json": data} if isinstance(data, dict) else {"data": data}
+    r = s.post(site + "api/" + action, headers={"Origin": "https://pikos.org"}, **kw)
+    assert r.status_code == expected, (action, r.status_code)
+    return r.json()
+
+
+a, b = requests.Session(), requests.Session()
+try:
+    for s in (a, b):
+        auth = dict(name="test_" + secrets.token_hex(8), password=secrets.token_hex(20))
+        call(s, "register", auth)
+        call(s, "logout", {})
+        call(s, "login", auth)
+    grant = call(requests, "device", {"op": "pair"})
+
+    def watch(op, **kw):
+        return call(requests, "device", dict(op=op, token=grant["token"], **kw))
+
+    assert watch("check")["status"] == "pending"
+    call(a, "pair", {"code": grant["code"]})
+    call(b, "pair", {"code": grant["code"]}, 400)
+    assert watch("check")["status"] == "linked"
+    for _ in range(2):
+        assert watch("push", keys=["p65536/65536", "65537/65537"])["status"] == "saved"
+    grid = watch("pull", x=65536, y=65536)
+    assert grid["bits"][1][1] == "1" and grid["large"][0][0] == "1"
+    assert len(call(a, "me", {})["cells"]) == 2
+    assert not call(b, "me", {})["cells"]
+    call(
+        a,
+        "gpx",
+        b'<gpx><trk><trkseg><trkpt lat="51.5" lon="-0.1"/></trkseg></trk></gpx>',
+    )
+    assert len(call(a, "me", {})["cells"]) == 4
+    kml = b"<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 0.002746582,0 0.002746582,-0.002746582 0,-0.002746582 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>"
+    assert call(a, "kml", kml)["added"] == 1
+    assert call(a, "kml", kml)["added"] == 0
+    # Minimal FIT activity with file_id and one timestamped record.
+    data = bytes.fromhex(
+        "40 00 00 0000 01 00 01 00 00 04 41 00 00 1400 03 fd 04 86 00 04 85 01 04 85 01"
+    )
+    data += struct.pack("<Iii", 1000000000, 2**29, 2**28)
+    activity = struct.pack("<BBHI4s", 12, 16, 100, len(data), b".FIT") + data + b"\0\0"
+    assert call(a, "fit", activity)["added"] == 2
+    device = call(a, "me", {})["devices"][0][0]
+    call(b, "revoke", {"id": device})
+    assert watch("check")["status"] == "linked"
+    call(a, "revoke", {"id": device})
+    assert watch("check")["status"] == "expired"
+    print("Pairing, idempotence, isolation, GPX, KML, FIT, revocation passed")
+finally:
+    for s in (a, b):
+        if s.cookies:
+            call(s, "delete", {})

@@ -1,5 +1,7 @@
 # garminsync
 
+[Tile Run Sync](https://pikos.org/tilerun/) offers watch downloads, account sync and a private coverage map. See the [web service guide](web/README.md).
+
 A Linux desktop user service for a Garmin watch. Plug it in with a data cable
 and wait for the backup completion notification. The watch can stay configured
 for Garmin USB mode. No Garmin Connect account is involved.

@@ -1,0 +1,107 @@
+"""Bounded helpers for the existing Garmin file and vector codecs."""
+
+import base64
+import io
+import json
+import resource
+import sys
+import time
+from pathlib import Path
+
+resource.setrlimit(resource.RLIMIT_AS, (900 << 20, 900 << 20))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tiles"))
+from tracks import grid, decode, N
+from history import snapshot, parents
+from defusedxml import ElementTree as ET
+
+
+class File(io.BytesIO):
+    def open(self, *args):
+        self.seek(0)
+        return self
+
+    def __exit__(self, *args):
+        self.seek(0)  # Rewind after the header check for FitReader.
+
+
+def read(kind, raw):
+    if kind == "fit":
+        _, hits = decode(File(raw))
+        cells = {divmod(k, N) for k in hits}
+    else:
+        tree = ET.fromstring(raw, forbid_dtd=True)
+        if kind == "kml":
+            return snapshot(io.BytesIO(raw))
+        cells = set()
+        for p in tree.iterfind(".//{*}trkpt"):
+            lat, lon = float(p.attrib["lat"]), float(p.attrib["lon"])
+            if abs(lat) < 85.0511 and abs(lon) < 180:
+                x, y = grid(lat, lon)
+                cells.add((int(x), int(y)))
+    if not cells:
+        raise ValueError()
+    return cells, parents(cells)
+
+
+def roads(x, y):
+    from maps import render
+    import shutil
+
+    root = Path("cache")
+    dest = root / f"{x}-{y}"
+    now = time.time()
+    stamp = root / "last"
+    if stamp.exists() and now - stamp.stat().st_mtime < 65:
+        return
+    stamp.touch()
+    for f in root.iterdir():
+        if f.is_dir() and now - f.stat().st_mtime > 30 * 86400:
+            shutil.rmtree(f)
+    if dest.exists():
+        return
+    import tempfile
+
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        tiles = list(render(Path(tmp), x // 8, y // 8))
+    pages = [[]]
+    size = total = 0
+    # Deliver nearby roads first. Keep complete vector features and respect
+    # the per-key storage limit by dropping detail groups on dense tiles.
+    for i in sorted(
+        range(144), key=lambda i: (i % 12 - 5.5) ** 2 + (i // 12 - 5.5) ** 2
+    ):
+        tile = tiles[i]
+        end = 0
+        while end < len(tile):
+            nxt = end + 2 + int.from_bytes(tile[end : end + 2], "big")
+            if nxt > 4500:
+                break
+            end = nxt
+        if not end:
+            continue
+        s = base64.b64encode(tile[:end]).decode()
+        if total + len(s) > 420000:
+            break
+        if size + len(s) > 11500:
+            pages.append([])
+            size = 0
+        pages[-1].append([i, s])
+        size += len(s)
+        total += len(s)
+    dest.mkdir()
+    for i in reversed(range(len(pages))):
+        (dest / f"{i}.json").write_text(
+            json.dumps(dict(status="roads", rows=pages[i], more=i + 1 < len(pages)))
+        )
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "roads":
+        roads(int(sys.argv[2]), int(sys.argv[3]))
+    else:
+        minis, big = read(sys.argv[1], sys.stdin.buffer.read())
+        print(
+            json.dumps(
+                [f"{x}/{y}" for x, y in minis] + [f"p{8 * x}/{8 * y}" for x, y in big]
+            )
+        )

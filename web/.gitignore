@@ -1,0 +1,4 @@
+/target
+/downloads
+/*.sqlite*
+__pycache__/

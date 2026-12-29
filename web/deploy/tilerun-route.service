@@ -1,0 +1,6 @@
+[Unit]
+Description=Ensure Tile Run HTTPS route
+After=tilerun.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/tilerun/route.py

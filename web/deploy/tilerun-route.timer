@@ -1,0 +1,8 @@
+[Unit]
+Description=Restore Tile Run prefix after Caddy reload
+[Timer]
+OnStartupSec=10
+OnUnitActiveSec=90
+AccuracySec=10
+[Install]
+WantedBy=timers.target

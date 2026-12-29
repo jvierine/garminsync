@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tile Run · Explore on Garmin</title>
+    <link rel="stylesheet" href="assets/leaflet.css" />
+    <link rel="stylesheet" href="assets/main.css" />
+    <script defer src="assets/leaflet.js"></script>
+    <script defer src="assets/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><i></i>Tile Run</a
+      ><span class="pill">BETA</span><span class="space"></span
+      ><!--donate--><button id="account">Sign in</button>
+    </header>
+    <main>
+      <section id="dashboard" hidden>
+        <div class="row">
+          <div>
+            <small id="who"></small>
+            <h2>Your coverage</h2>
+          </div>
+          <button id="refresh">Refresh</button>
+        </div>
+        <div class="row stats">
+          <span><b id="big">0</b> Large tiles</span
+          ><span><b id="mini">0</b> Minis</span>
+        </div>
+        <div class="row tools">
+          <button id="fit">Fit coverage</button
+          ><button id="locate">My location</button
+          ><select id="scale" aria-label="Grid size">
+            <option value="auto">Auto grid</option>
+            <option value="8">Large tiles</option>
+            <option value="1">Minis</option>
+          </select>
+        </div>
+        <div id="map"></div>
+        <p id="legend"></p>
+        <div class="columns">
+          <article>
+            <small>01 / HISTORY</small>
+            <h3>Import coverage</h3>
+            <p>
+              Use a Squadrats KML export or GPS activities from Garmin or
+              Strava. Imports merge with your map. Repeat visits count once.
+            </p>
+            <label class="button"
+              >Choose KML, GPX or FIT<input
+                hidden
+                id="files"
+                type="file"
+                accept=".kml,.gpx,.fit"
+                multiple
+            /></label>
+            <p id="report" role="status"></p>
+          </article>
+          <article>
+            <small>02 / WATCH</small>
+            <h3>Link a Garmin</h3>
+            <p>
+              Open Tile Run Sync with Garmin Connect running on your phone.
+              Enter the watch code within 10 minutes.
+            </p>
+            <form id="pair">
+              <input
+                name="code"
+                required
+                autocomplete="off"
+                maxlength="8"
+                pattern="[a-fA-F0-9]{8}"
+                placeholder="Watch code"
+                aria-label="Watch code"
+              /><button>Link</button>
+            </form>
+            <div id="devices"></div>
+          </article>
+        </div>
+      </section>
+      <section class="hero" id="home">
+        <div>
+          <small>GPS RUNNING &nbsp; / &nbsp; GARMIN CONNECT IQ</small>
+          <h1>Run somewhere<br /><em>new.</em></h1>
+          <p>
+            Find unvisited streets on your watch. Collect tiles as you run and
+            explore your own map when you get home.
+          </p>
+          <div class="row">
+            <a class="button primary" href="#download">Get the watch app ↓</a
+            ><button id="join">Create account</button>
+          </div>
+        </div>
+        <div class="preview">
+          <img
+            alt="Tile Run watch map showing the nearest unvisited mini in yellow"
+            src="assets/watch.png"
+          /><span>MINI VIEW</span>
+        </div>
+      </section>
+      <section id="download">
+        <small>FREE DOWNLOAD &nbsp; / &nbsp; USB INSTALL</small>
+        <h2>Choose your watch</h2>
+        <div class="columns">
+          <div>
+            <label for="model">Garmin model</label>
+            <select id="model">
+              <optgroup label="Forerunner · buttons">
+                <option value="fr165">Forerunner 165</option>
+                <option value="fr165m">Forerunner 165 Music</option>
+                <option value="fr265">Forerunner 265</option>
+                <option value="fr265s">Forerunner 265S</option>
+                <option value="fr57042mm">Forerunner 570 · 42 mm</option>
+                <option value="fr57047mm">Forerunner 570 · 47 mm</option>
+                <option value="fr965">Forerunner 965</option>
+                <option value="fr970">Forerunner 970</option>
+              </optgroup>
+              <optgroup label="Experimental · touch">
+                <option value="venu3">Venu 3</option>
+                <option value="venu3s">Venu 3S</option>
+                <option value="vivoactive5">vívoactive 5</option>
+                <option value="vivoactive6">vívoactive 6</option>
+              </optgroup>
+            </select>
+            <a
+              class="button primary"
+              id="downloadPrg"
+              download="TRSYNC.PRG"
+              href="downloads/fr165/TRSYNC.PRG"
+              >Download TRSYNC.PRG ↓</a
+            >
+            <p id="controls"></p>
+          </div>
+          <ol>
+            <li>
+              Connect the matching watch by USB. Copy
+              <strong>TRSYNC.PRG</strong> into <strong>GARMIN/APPS</strong> and
+              eject it. This beta is a direct install.
+            </li>
+            <li>
+              Sign in here, open <strong>Tile Run Sync</strong> on the watch and
+              link the code. Keep Garmin Connect connected and wait for GPS
+              outdoors.
+            </li>
+            <li>
+              Save a run and wait for <strong>Synced</strong>. Refresh your map
+              here. If offline, reopen the watch app with your phone connected.
+            </li>
+          </ol>
+        </div>
+      </section>
+      <details>
+        <summary>How coverage and maps work</summary>
+        <p>
+          Each large tile contains 8 × 8 minis. The watch checks each size
+          independently and asks you to run 5 m inside the boundary. FIT and GPX
+          imports count recorded GPS points. Squadrats KML imports use exported
+          coverage. Tile Run is independent of Squadrats, Garmin and Strava.
+        </p>
+        <p>
+          At launch, the watch loads a 96 × 96 mini area around your first GPS
+          fix. Stay inside it to earn credit. Roads are optional and can take a
+          few minutes. Start again with a connection to load another area. Avoid
+          relying on this beta for navigation.
+        </p>
+      </details>
+      <details>
+        <summary>Privacy and account settings</summary>
+        <p>
+          Tile Run stores your username, password hash, visited tiles and watch
+          links. Tile locations can reveal where you live. The watch sends a
+          grid area and earned cells. Imports are processed in memory and the
+          original activity files are discarded. OpenStreetMap serves browser
+          map tiles and Overpass receives road area queries. Use a unique
+          password and keep it safe. There is no email recovery.
+        </p>
+        <button id="remove" hidden>Delete account and coverage</button>
+      </details>
+      <footer>
+        Tile Run · <a href="https://github.com/jvierine/garminsync">Source</a> ·
+        Map data ©
+        <a href="https://www.openstreetmap.org/copyright"
+          >OpenStreetMap contributors</a
+        >
+      </footer>
+    </main>
+    <dialog id="auth">
+      <form id="credentials">
+        <button type="button" class="close" aria-label="Close">×</button>
+        <h2 id="title">Sign in</h2>
+        <label
+          >Username<input
+            required
+            name="name"
+            pattern="[a-zA-Z0-9_\-]{3,32}"
+            autocomplete="username"
+        /></label>
+        <label
+          >Password<input
+            type="password"
+            required
+            name="password"
+            minlength="12"
+            maxlength="256"
+            autocomplete="current-password"
+        /></label>
+        <p>
+          Use 3–32 letters, digits, underscores or hyphens and at least 12
+          password characters.
+        </p>
+        <p role="alert" id="problem"></p>
+        <button class="primary" id="submit">Sign in</button>
+        <button type="button" id="switch">Create account</button>
+      </form>
+    </dialog>
+    <output hidden id="notice" role="alert"></output>
+  </body>
+</html>
