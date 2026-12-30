@@ -129,6 +129,7 @@ if (sport === "run") {
           w.area && w.roads === "cached" ? "ok" : "",
         );
         if (w.area) {
+          const side = w.model === "fr55" ? 32 : 96;
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = "Show on map";
@@ -136,7 +137,7 @@ if (sport === "run") {
             arm(null);
             shown = w;
             watchOutline?.remove();
-            watchOutline = L.rectangle(extent(w.area, 96), {
+            watchOutline = L.rectangle(extent(w.area, side), {
               color: "#2464b2",
               weight: 3,
               fill: false,
@@ -151,7 +152,7 @@ if (sport === "run") {
             map.fitBounds(watchOutline.getBounds(), { padding: [14, 14] });
             $("map").scrollIntoView({ block: "center" });
           };
-          line(mapWidth(w.area, 96) + " wide", "").append(button);
+          line(mapWidth(w.area, side) + " wide", "").append(button);
           if (w.fixed && !w.matches) {
             const notice = document.createElement("div");
             notice.textContent =

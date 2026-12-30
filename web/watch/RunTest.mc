@@ -24,6 +24,7 @@
             screen.code=null;
             screen.planning=true;
             screen.pinned=true;
+            if (screen.LOCAL_ONLY) {screen.mapSide=32;}
             var grid=screen.world.unpack(screen.world.decode("PACKED"));
             screen.install(72392,29624,grid[0],grid[1]);
             for (var j=4;j<9;j++) {

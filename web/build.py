@@ -11,6 +11,7 @@ sys.path.insert(0, str(TILES))
 from build import signing_key, STATE
 
 MIP_RUNNERS = {
+    "fr55": 208,
     "fr945": 240,
     "fenix6": 260,
     "fenix6s": 240,
@@ -157,7 +158,7 @@ def build(job, *, key, simulator=None, project=None):
             )
             d.text((21, 33), title[0], fill="white")
         if model in MIP_RUNNERS:
-            icon = icon.resize((40, 40))
+            icon = icon.resize((35, 35) if model == "fr55" else (40, 40))
         icon.save(res / "icon.png")
         src = out / "source"
         src.mkdir()
@@ -174,15 +175,20 @@ def build(job, *, key, simulator=None, project=None):
         )
         base = (TILES / "source/TileRun.mc").read_text()
         if model in MIP_RUNNERS:
-            if capacity == 262144:
+            if capacity <= 262144:
                 base = base.replace("const PAN_PAD=32;", "const PAN_PAD=8;")
-            # CIQ 3 uses the original bitmap constructor. A 16-colour
-            # buffer keeps the panning surface within the 128 KiB app heap.
+            # CIQ 3 uses the original bitmap constructor. Keep the
+            # offscreen palette within the physical display's colour count.
+            palette = (
+                "[0x000000,0x0000ff,0x00ff00,0x00ffff,0xff0000,0xff00ff,0xffff00,0xffffff]"
+                if model == "fr55" else
+                "[0x000000,0x000055,0x005555,0x0055aa,0x555555,0xaaaaaa,0xffffff,0x55ffff,"
+                "0x55aaaa,0x00ffaa,0xffff00,0xffaa00,0xff5500,0x005500,0x00aaaa,0x5555aa]"
+            )
             base = base.replace(
                 "G.createBufferedBitmap({:width=>bufferWidth,:height=>bufferHeight}).get()",
                 "new G.BufferedBitmap({:width=>bufferWidth,:height=>bufferHeight,:palette=>"
-                "[0x000000,0x000055,0x005555,0x0055aa,0x555555,0xaaaaaa,0xffffff,0x55ffff,"
-                "0x55aaaa,0x00ffaa,0xffff00,0xffaa00,0xff5500,0x005500,0x00aaaa,0x5555aa]})",
+                + palette + "})",
             )
             for old, new in [
                 ("0x061116", "0x000055"), ("0x102433", "0x005555"),
@@ -192,6 +198,17 @@ def build(job, *, key, simulator=None, project=None):
             ]:
                 cloud = cloud.replace(old, new)
                 base = base.replace(old, new)
+            if model == "fr55":
+                for old, new in [
+                    ("0x000055", "0x0000ff"), ("0x005555", "0x0000ff"),
+                    ("0x005500", "0x000000"), ("0x55ffaa", "0x00ff00"),
+                    ("0xffaa00", "0xffff00"), ("0x96d9ff", "0xffffff"),
+                    ("0x60f6d1", "0x00ffff"), ("0x9caeb6", "0xffffff"),
+                    ("0x008aff", "0x0000ff"), ("0x1c3c35", "0x000000"),
+                    ("0x707887", "0x00ffff"), ("0xa3b5c2", "0xffffff"),
+                ]:
+                    cloud = cloud.replace(old, new)
+                    base = base.replace(old, new)
         if touch:
             (src / "Touch.mc").write_text(
                 (HERE / "watch/Touch.mc")

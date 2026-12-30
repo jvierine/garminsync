@@ -206,7 +206,8 @@ def capture(env, folder, name, box, size):
             )
 
         mask = max(
-            (background("#000055"),) if folder.name in builder["MIP_RUNNERS"]
+            (background("#0000ff"),) if folder.name == "fr55"
+            else (background("#000055"),) if folder.name in builder["MIP_RUNNERS"]
             else (background("#061116"), background("#001010")),
             key=lambda m: m.histogram()[255],
         )
@@ -291,7 +292,9 @@ def check_frames(folder):
     # Distinguish a real render from a stale launcher, black screen or crash.
     for stage, color in zip(
         STAGES,
-        ["#ffff00", "#005555", "#005500", "#005500", "#ffaa00", "#ffff00", "#55ffaa"]
+        ["#ffff00", "#0000ff", "#00ff00", "#00ff00", "#ffff00", "#ffff00", "#00ff00"]
+        if folder.name == "fr55"
+        else ["#ffff00", "#005555", "#005500", "#005500", "#ffaa00", "#ffff00", "#55ffaa"]
         if folder.name in builder["MIP_RUNNERS"]
         else ["#ffdf30", "#102433", "#003a26", "#003a26", "#ffad23", "#ffdf30", "#55ff98"],
     ):

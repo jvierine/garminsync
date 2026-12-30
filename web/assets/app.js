@@ -178,7 +178,8 @@ async function testSync(pairing = false) {
         states[r.state] +
         ".";
       if (r.state !== "pending") return;
-      result.textContent += " Wait for GPS outdoors or select a map area first.";
+      result.textContent +=
+        " Wait for GPS outdoors or select a map area first.";
     }
     if (!connected)
       result.textContent =
@@ -227,11 +228,16 @@ $("credentials").onsubmit = async (e) => {
 $("model").onchange = () => {
   const model = $("model").value;
   $("downloadPrg").href = "/tilerun/downloads/" + model + "/TILERUN.PRG";
-  $("controls").textContent = model.startsWith("fr") || model.startsWith("fenix")
-    ? "Buttons only. START starts, pauses or resumes. BACK switches target during a run and saves when paused. UP and DOWN zoom."
-    : "Experimental touch controls. Tap the upper half to start, pause or resume. Tap the lower half while running to switch targets. Swipe up or down to zoom. Hold while paused to save.";
+  $("controls").textContent =
+    model.startsWith("fr") || model.startsWith("fenix")
+      ? "Buttons only. START starts, pauses or resumes. BACK switches target during a run and saves when paused. UP and DOWN zoom."
+      : "Experimental touch controls. Tap the upper half to start, pause or resume. Tap the lower half while running to switch targets. Swipe up or down to zoom. Hold while paused to save.";
+  if (model === "fr55")
+    $("controls").textContent +=
+      " The 55 stores nearby roads and local tile history. Worldwide history stays on Pikos.";
   if (model === "fenix6" || model === "fenix6s")
-    $("controls").textContent += " Limited storage. Dense maps or large histories may only fit in part.";
+    $("controls").textContent +=
+      " Limited storage. Dense maps or large histories may only fit in part.";
 };
 $("model").onchange();
 $("pair").onsubmit = async (e) => {

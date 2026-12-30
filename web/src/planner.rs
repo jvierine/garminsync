@@ -155,7 +155,8 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     let plan = selected(c, u, s)?;
     // Preload the selection until GPS moves close to or beyond its edge.
     // Origins use the same 8-cell grid for every map size.
-    let width = side(&plan);
+    let compact = s == "run" && side(v) == 32;
+    let width = if compact { 32 } else { side(&plan) };
     let live = bounds(v);
     let inset = if width == 32 {
         6
@@ -171,7 +172,7 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
             (a - x).abs() + 8 <= limit && (b - y).abs() + 8 <= limit
         })
     });
-    let world = if s == "run" {
+    let world = if s == "run" && !compact {
         Some(world::count(c, u)?)
     } else {
         None
@@ -189,6 +190,9 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     };
     let mut guide =
         json!({"status":"plan","world":world,"x":x,"y":y,"pinned":pinned.is_some(),"terrain":0});
+    if compact {
+        guide["side"] = json!(width);
+    }
     if s == "ski" {
         build_map("contours", x, y, width);
         if width == 768 {
@@ -312,6 +316,7 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 }
             }
             let mut bytes = 0;
+            let mut compact_bytes = 0;
             let mut largest = 0;
             let mut partial = false;
             let mut pages = 0;
@@ -331,7 +336,15 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                     pages += 1;
                     largest = largest.max(serde_json::to_vec(&packet)?.len());
                     for row in packet["rows"].as_array().ok_or("map data")? {
-                        bytes += row[1].as_str().ok_or("shape data")?.len();
+                        let size = row[1].as_str().ok_or("shape data")?.len();
+                        bytes += size;
+                        if sport(v) == "run"
+                            && row[0].as_u64().is_some_and(|id| {
+                                (4..8).contains(&(id % 12)) && (4..8).contains(&(id / 12))
+                            })
+                        {
+                            compact_bytes += size;
+                        }
                     }
                     if packet["more"] != true {
                         break;
@@ -341,7 +354,7 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             let watches=c.prepare("SELECT model,remaining,capacity,seen FROM watch_status JOIN devices USING(token) WHERE uid=? AND sport=? ORDER BY seen DESC")?
                 .query_map(params![u,sport(v)],|r|Ok(json!({"model":r.get::<_,String>(0)?,"free":r.get::<_,i64>(1)?,"capacity":r.get::<_,i64>(2)?,"seen":r.get::<_,i64>(3)?})))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            json!({"bytes":bytes,"maxPage":largest,"pages":pages,"partial":partial,"watches":watches})
+            json!({"bytes":bytes,"compactBytes":compact_bytes,"maxPage":largest,"pages":pages,"partial":partial,"watches":watches})
         }
         "preview" => {
             let Some((x, y)) = bounds(v) else {

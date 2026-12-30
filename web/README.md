@@ -87,9 +87,11 @@ Create a hosted [Stripe payment link](https://docs.stripe.com/payment-links/crea
 
 Open the updated watch app with Garmin Connect connected, then refresh the sport page. Manage watches shows the latest report for each linked installation. Legacy links have no sport or storage details until updated.
 
-The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve (48 KiB on the standard fēnix 6 and 6S) and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
+The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve (48 KiB on the standard fēnix 6 and 6S, 32 KiB on Forerunner 55) and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
 
 ## Tile Run simulator tests
+
+Forerunner 55 uses the `fr55` profile and buttons. Its 208 px display supports eight colours. The watch keeps a 96 × 96 Tileinho history grid, with roads for the central 32 × 32 Tileinhos. Connected runs refresh that area near the edge. The 16 road tiles take at most 96,000 encoded bytes, leaving room in the 128 KiB store for the grid and queued visits. Worldwide history stays on Pikos.
 
 For Tile Run on Forerunner 945 and the fēnix 6 family, install the fr945, fenix6, fenix6s, fenix6pro, fenix6spro and fenix6xpro profiles. These use Connect IQ 3.3 or later, buttons and a 16-colour map buffer. The standard 6 and 6S have a 128 KiB app heap and 256 KiB of app storage. Large histories and dense road networks can exceed that storage.
 

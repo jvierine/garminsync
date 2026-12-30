@@ -59,8 +59,12 @@ def test():
         size = call(a, "map-size", sport="run", **area)
         if not size.get("waiting"):
             assert size["bytes"] >= 0 and size["maxPage"] > 0 and size["pages"] > 0
+            assert 0 <= size["compactBytes"] <= min(96000, size["bytes"])
         call(a, "plan", sport="run", **area)
         assert plan("run")["pinned"]
+        local = plan("run", side=32)
+        assert local["pinned"] and local["side"] == 32 and local["world"] is None
+        assert not plan("run", x=area["x"]+16, y=area["y"], side=32)["pinned"]
         assert plan("run", **area)["pinned"]
         assert not plan("run", x=area["x"] - 48, y=area["y"])["pinned"]
         for dx, dy in [(48, 0), (-56, 0), (0, 48), (0, -56)]:
@@ -107,7 +111,7 @@ if __name__ == "__main__":
     for path in ("garmin", "skimo", "mountainrun", "tilerun"):
         page = requests.get("https://pikos.org/" + path, timeout=10)
         assert page.status_code == 200
-        for model in ("fr945", "fenix6", "fenix6s", "fenix6pro", "fenix6spro", "fenix6xpro"):
+        for model in ("fr55", "fr945", "fenix6", "fenix6s", "fenix6pro", "fenix6spro", "fenix6xpro"):
             assert (f'value="{model}"' in page.text) == (path == "tilerun")
         if path == "garmin":
             continue

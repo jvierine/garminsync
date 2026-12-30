@@ -65,7 +65,15 @@ function square(ll) {
     y: Math.floor(y / 2048) * 8 - 48,
   });
 }
-const widthChoice = () => (sport === "ski" ? Number($("side").value) : 96);
+function widthChoice() {
+  if (sport === "ski") return Number($("side").value);
+  if (sport === "run") {
+    const runners = user?.devices.filter(([, , w]) => w?.sport === "run");
+    if (runners?.length && runners.every(([, , w]) => w.model === "fr55"))
+      return 32;
+  }
+  return 96;
+}
 const extent = ({ x, y }, side = widthChoice()) => {
   const m = (96 - side) / 2;
   return L.latLngBounds(
@@ -569,12 +577,13 @@ async function providerSetup() {
   }
 }
 let estimateId = 0;
-function showMapSize(bytes, watches) {
+function showMapSize(bytes, watches, compactBytes) {
   const label = $("mapSize");
   const lines = [];
   let warn = false;
   for (const w of watches.length ? watches : [null]) {
-    const n = bytes ?? w?.used;
+    const compact = w?.model === "fr55";
+    const n = (compact ? compactBytes : bytes) ?? bytes ?? w?.used;
     const prefix = watches.length > 1 ? w.model.toUpperCase() + " · " : "";
     const size = n < 5243 ? "<0.01 MiB" : (n / 1048576).toFixed(2) + " MiB";
     const change =
@@ -589,7 +598,10 @@ function showMapSize(bytes, watches) {
     } else if (n > 0) {
       const subject = prefix + "The map takes up " + size;
       if (!w) lines.push(subject + ". Open the watch app to check fit.");
-      else if (n > w.capacity - (w.capacity <= 262144 ? 49152 : 131072)) {
+      else if (
+        n >
+        w.capacity - (compact ? 32768 : w.capacity <= 262144 ? 49152 : 131072)
+      ) {
         lines.push(subject + " and won’t fit. " + change);
         warn = true;
       } else if (bytes != null && n > w.free) {
@@ -636,7 +648,7 @@ async function estimateMap() {
         if (id !== estimateId) return;
         continue;
       }
-      showMapSize(data.bytes, data.watches);
+      showMapSize(data.bytes, data.watches, data.compactBytes);
       return;
     }
     label.textContent = "Size unavailable. Reopen the page to check again.";
