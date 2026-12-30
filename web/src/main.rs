@@ -617,6 +617,15 @@ fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("CREATE INDEX IF NOT EXISTS cell_world ON cells(uid,(y/8)*16384+x/8)")?;
     c.execute_batch(google::SCHEMA)?;
     c.execute_batch(scores::SCHEMA)?;
+    if !c
+        .prepare("SELECT * FROM activity_bests LIMIT 0")?
+        .column_names()
+        .contains(&"tile_side")
+    {
+        c.execute_batch(
+            "ALTER TABLE activity_bests ADD COLUMN tile_side INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
     c.execute_batch(planner::SCHEMA)?;
     // Older clients promised a 30-day lifetime when publishing.
     if !c

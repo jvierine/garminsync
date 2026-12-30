@@ -4,7 +4,7 @@ use super::*;
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS activity_bests(
  uid INTEGER REFERENCES users ON DELETE CASCADE, week INTEGER,
- tiles INTEGER, minis INTEGER, side INTEGER, PRIMARY KEY(uid,week));
+ tiles INTEGER, minis INTEGER, side INTEGER, tile_side INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(uid,week));
 CREATE TABLE IF NOT EXISTS run_chunks(
  token TEXT REFERENCES devices(token) ON DELETE CASCADE, started INTEGER,
  pos INTEGER,cells TEXT,stamp INTEGER, PRIMARY KEY(token,started,pos));
@@ -92,25 +92,28 @@ pub fn record(c: &Connection, u: i64, started: i64, keys: &Value) -> Result<()> 
     if started > now() || started < 0 {
         return Ok(());
     }
-    let mut tiles = std::collections::HashSet::new();
+    let mut tiles = vec![];
     let mut minis = vec![];
     for item in keys.as_array().ok_or("keys")? {
         let key = item.as_str().ok_or("key")?;
         let (x, y) = key.trim_start_matches('p').split_once('/').ok_or("cell")?;
         let pt = (x.parse::<u32>()?, y.parse::<u32>()?);
         if key.starts_with('p') {
-            tiles.insert(pt);
+            // Parent origins use zoom-17 coordinates, eight cells apart.
+            tiles.push((pt.0 / 8, pt.1 / 8));
         } else {
             minis.push(pt);
         }
     }
     let side = square(&mut minis);
+    let tile_side = square(&mut tiles);
     let bucket = if started == 0 { -1 } else { week(started) };
     c.execute(
-        "INSERT INTO activity_bests VALUES(?,?,?,?,?)
+        "INSERT INTO activity_bests(uid,week,tiles,minis,side,tile_side) VALUES(?,?,?,?,?,?)
       ON CONFLICT(uid,week) DO UPDATE SET tiles=max(tiles,excluded.tiles),
-      minis=max(minis,excluded.minis),side=max(side,excluded.side)",
-        params![u, bucket, tiles.len(), minis.len(), side],
+      minis=max(minis,excluded.minis),side=max(side,excluded.side),
+      tile_side=max(tile_side,excluded.tile_side)",
+        params![u, bucket, tiles.len(), minis.len(), side, tile_side],
     )?;
     Ok(())
 }
@@ -167,13 +170,13 @@ pub fn push(c: &mut Connection, u: i64, token: &str, v: &Value) -> Result<()> {
 struct Runner {
     name: String,
     me: bool,
-    totals: [usize; 3],
-    best: [usize; 3],
-    weekly: [usize; 3],
+    totals: [usize; 4],
+    best: [usize; 4],
+    weekly: [usize; 4],
 }
-fn boards(runners: &[Runner], select: fn(&Runner) -> [usize; 3]) -> Value {
+fn boards(runners: &[Runner], select: fn(&Runner) -> [usize; 4]) -> Value {
     let mut out = json!({});
-    for (i, key) in ["tiles", "minis", "uber"].iter().enumerate() {
+    for (i, key) in ["tiles", "minis", "uber", "ubertile"].iter().enumerate() {
         let mut rows: Vec<_> = runners
             .iter()
             .map(|r| (select(r)[i], r))
@@ -201,8 +204,9 @@ pub fn lists(c: &Connection, u: i64) -> Result<Value> {
     let mut runners = vec![];
     let mut users=c.prepare("SELECT uid,display_name FROM score_profiles WHERE listed=1 ORDER BY display_name COLLATE NOCASE,uid")?;
     let mut cells = c.prepare("SELECT x,y FROM cells WHERE uid=? AND big=0 ORDER BY x,y")?;
-    let mut counts = c.prepare("SELECT count(*) FROM cells WHERE uid=? AND big=1")?;
-    let mut bests = c.prepare("SELECT week,tiles,minis,side FROM activity_bests WHERE uid=?")?;
+    let mut parents = c.prepare("SELECT x/8,y/8 FROM cells WHERE uid=? AND big=1 ORDER BY x,y")?;
+    let mut bests =
+        c.prepare("SELECT week,tiles,minis,side,tile_side FROM activity_bests WHERE uid=?")?;
     let current = week(now());
     let mut rows = users.query([])?;
     while let Some(row) = rows.next()? {
@@ -215,14 +219,13 @@ pub fn lists(c: &Connection, u: i64) -> Result<Value> {
         let mut pts = cells
             .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        r.totals = [
-            counts.query_row([id], |r| r.get(0))?,
-            pts.len(),
-            square(&mut pts),
-        ];
+        let mut tiles = parents
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        r.totals = [tiles.len(), pts.len(), square(&mut pts), square(&mut tiles)];
         let mut history = bests.query([id])?;
         while let Some(h) = history.next()? {
-            for i in 0..3 {
+            for i in 0..r.best.len() {
                 let n = h.get(i + 1)?;
                 r.best[i] = r.best[i].max(n);
                 if h.get::<_, i64>(0)? == current {
@@ -332,6 +335,29 @@ mod tests {
         );
         c.execute("UPDATE score_profiles SET listed=0", [])?;
         assert_eq!(lists(&c, 1)?["best"]["tiles"], json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn parent_squares_respect_activity_and_week_boundaries() -> Result<()> {
+        let mut c = Connection::open_in_memory()?;
+        c.execute_batch("CREATE TABLE activity_bests(uid INTEGER,week INTEGER,tiles INTEGER,minis INTEGER,side INTEGER,PRIMARY KEY(uid,week)); INSERT INTO activity_bests VALUES(1,-1,12,88,5);")?;
+        initialize(&c)?;
+        c.execute("INSERT INTO users(name) VALUES('runner')", [])?;
+        let grid = json!(["p8/8", "p16/8", "p8/16", "p16/16", "p16/16"]);
+        insert(&mut c, 1, &grid)?;
+        let before = lists(&c, 1)?;
+        assert_eq!(before["ubertile"][0]["points"], 2);
+        assert_eq!(before["best"]["uber"][0]["points"], 5);
+        assert_eq!(before["best"]["ubertile"], json!([]));
+        let ts = now();
+        record(&c, 1, ts - 604800, &grid)?;
+        record(&c, 1, ts, &json!(["p8/8", "p16/8", "p8/16"]))?;
+        record(&c, 1, ts, &json!(["p16/16"]))?;
+        let scores = lists(&c, 1)?;
+        assert_eq!(scores["best"]["ubertile"][0]["points"], 2);
+        assert_eq!(scores["week"]["ubertile"][0]["points"], 1);
+        assert_eq!(scores["week"]["uber"], json!([]));
         Ok(())
     }
 }

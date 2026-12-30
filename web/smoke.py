@@ -119,7 +119,7 @@ try:
     call(a,"profile",public)
     results = call(a,"scores",{})
     for span in ("best","week"):
-        for metric, value in (("tiles",1),("minis",4),("uber",2)):
+        for metric, value in (("tiles",1),("minis",4),("uber",2),("ubertile",1)):
             assert [r["points"] for r in results[span][metric] if r["me"]] == [value]
     print("Single-activity records and filled squares verified")
     device = call(a, "me", {})["devices"][0][0]

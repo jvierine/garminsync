@@ -274,7 +274,7 @@ if (sport === "run") {
     rankings;
   const rules = {
     coverage: "Unique visits across all activities and imports.",
-    best: "Most distinct cells and largest square in a single activity, all time.",
+    best: "Most distinct cells and largest squares in a single activity, all time.",
     week: "Best single activity since Monday at 00:00 UTC.",
   };
   function showScores() {
@@ -287,6 +287,7 @@ if (sport === "run") {
     $("boards").replaceChildren(
       board("Tiles", data.tiles),
       board("Tileinhos", data.minis),
+      board("Ubertile", data.ubertile, true),
       board("Ubertileinho", data.uber, true),
     );
   }

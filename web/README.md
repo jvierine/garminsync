@@ -46,7 +46,7 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 
 ## Tile Run high scores
 
-[High scores](https://pikos.org/tilerun/#scores) ranks registered runners by Tiles, Tileinhos and Ubertileinho. Ubertileinho measures the side of the largest fully visited square of Tileinhos. [Account](https://pikos.org/tilerun/#settings) lets you edit your generated display name or hide your scores.
+[High scores](https://pikos.org/tilerun/#scores) ranks registered runners by Tiles, Tileinhos, Ubertile and Ubertileinho. The last two rank the side length of the largest fully visited square of Tiles and Tileinhos respectively. [Account](https://pikos.org/tilerun/#settings) lets you edit your generated display name or hide your scores.
 
 Total coverage includes KML snapshots and older watch uploads. Best activity and Best this week count distinct visits within each activity, including familiar cells. Each category has an independent maximum. The week starts Monday at 00:00 UTC. Undated activities count only toward all-time records. Reimport individual GPX or FIT activities to recover historical records.
 
