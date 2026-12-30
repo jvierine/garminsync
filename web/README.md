@@ -123,6 +123,8 @@ On Forerunner 55 and standard fēnix 6 and 6S, Tile Run draws only the selected 
 
 Forerunner 55 uses the `fr55` profile and buttons. Its 208 px display supports eight colours. The watch keeps a 96 × 96 Tileinho history grid, with roads for the central 32 × 32 Tileinhos. Connected runs refresh that area near the edge. The 16 road tiles take at most 96,000 encoded bytes, leaving room in the 128 KiB store for the grid and queued visits. Worldwide history stays on Pikos.
 
+Forerunner 645 Music supports Tile Run, Skimo and Mountain Run with buttons and a 240 px display. Install the `fr645m` profile and matching FENIX5 simulator fonts. Run `python web/build.py fr645m` for production builds or `python web/simulator.py ski fr645m` for a simulator fixture.
+
 For Tile Run on Forerunner 945 and the fēnix 6 family, install the fr945, fenix6, fenix6s, fenix6pro, fenix6spro and fenix6xpro profiles. These use Connect IQ 3.3 or later, buttons and a 16-colour map buffer. The standard 6 and 6S have a 128 KiB app heap and 256 KiB of app storage. Large histories and dense road networks can exceed that storage.
 
 Use the Linux Connect IQ SDK, device profiles and matching simulator fonts installed for the build. The automated run also needs Xvfb and Pillow with XCB support. Close any existing Garmin simulator before a batch run. From the repository root, the following commands run all supported watches, a selection, or a single interactive session.

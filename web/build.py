@@ -14,15 +14,18 @@ MIP_RUNNERS = {
     "vivoactive4": 260,
     "fr55": 208,
     "fr945": 240,
+    "fr645m": 240,
     "fenix6": 260,
     "fenix6s": 240,
     "fenix6pro": 260,
     "fenix6spro": 240,
     "fenix6xpro": 280,
 }
-RUN_ONLY = {**MIP_RUNNERS, "fr170": 390, "fr170m": 390}
+RUN_ONLY = (MIP_RUNNERS.keys() - {"fr645m"}) | {"fr170", "fr170m"}
 MODELS = {
-    **RUN_ONLY,
+    **MIP_RUNNERS,
+    "fr170": 390,
+    "fr170m": 390,
     "fr165": 390,
     "fr165m": 390,
     "fr265": 416,
@@ -117,7 +120,9 @@ def build(job, *, key, simulator=None, project=None):
                 + manifest.split("</iq:permissions>")[1]
             )
         if model in MIP_RUNNERS or project:
-            manifest = manifest.replace('minSdkVersion="4.2.0"', 'minSdkVersion="3.3.0"')
+            # Store exports share a single manifest across all models.
+            minimum = "3.2.0" if project or model == "fr645m" else "3.3.0"
+            manifest = manifest.replace('minSdkVersion="4.2.0"', f'minSdkVersion="{minimum}"')
         (out / "manifest.xml").write_text(manifest)
         res = out / "resources"
         res.mkdir()
@@ -187,10 +192,12 @@ def build(job, *, key, simulator=None, project=None):
                 "[0x000000,0x000055,0x005555,0x0055aa,0x555555,0xaaaaaa,0xffffff,0x55ffff,"
                 "0x55aaaa,0x00ffaa,0xffff00,0xffaa00,0xff5500,0x005500,0x00aaaa,0x5555aa]"
             )
+            # Antialiased contour labels require a native buffer on the 645 Music.
+            colors = "" if product in ("ski", "mountain") else ",:palette=>" + palette
             base = base.replace(
                 "G.createBufferedBitmap({:width=>bufferWidth,:height=>bufferHeight}).get()",
-                "new G.BufferedBitmap({:width=>bufferWidth,:height=>bufferHeight,:palette=>"
-                + palette + "})",
+                "new G.BufferedBitmap({:width=>bufferWidth,:height=>bufferHeight"
+                + colors + "})",
             )
             for old, new in [
                 ("0x061116", "0x000055"), ("0x102433", "0x005555"),
@@ -371,7 +378,8 @@ if __name__ == "__main__":
                     (p, m)
                     for p in os.environ.get("PRODUCTS", ",".join(PRODUCTS)).split(",")
                     for m in (sys.argv[1:] or MODELS)
-                    if m not in RUN_ONLY or p == "run"
+                    if (m not in RUN_ONLY or p == "run")
+                    and (m != "fr645m" or p in ("run", "ski", "mountain"))
                 ],
             )
         )

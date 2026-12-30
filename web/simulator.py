@@ -1,4 +1,4 @@
-"""Build an isolated FR165 recording fixture. Never distribute these PRGs."""
+"""Build an isolated recording fixture. Never distribute these PRGs."""
 
 from pathlib import Path
 import math, sys, json, base64, runpy
@@ -205,4 +205,5 @@ var fake=new Sensors();
 
 
 build = builder["build"]
-build((prod, "fr165"), key=builder["signing_key"](state), simulator=inject)
+model = sys.argv[2] if len(sys.argv) > 2 else "fr165"
+build((prod, model), key=builder["signing_key"](state), simulator=inject)

@@ -111,6 +111,7 @@ if __name__ == "__main__":
     for path in ("garmin", "skimo", "mountainrun", "tilerun"):
         page = requests.get("https://pikos.org/" + path, timeout=10)
         assert page.status_code == 200
+        assert ('value="fr645m"' in page.text) == (path != "garmin")
         for model in ("vivoactive4", "fr55", "fr170", "fr170m", "fr945", "fenix6", "fenix6s", "fenix6pro", "fenix6spro", "fenix6xpro"):
             assert (f'value="{model}"' in page.text) == (path == "tilerun")
         if path == "garmin":

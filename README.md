@@ -34,6 +34,8 @@ The beta apps install over USB and sync through Garmin Connect on your phone. Yo
 
 **Supported models** include Forerunner 165, 165 Music, 265, 265S, 570 (42 and 47 mm), 965 and 970, plus Venu 3, Venu 3S, vívoactive 5 and vívoactive 6. Forerunners use buttons. Touch controls on Venu and vívoactive are experimental.
 
+**Forerunner 645 Music** has beta builds of Tile Run, Skimo and Mountain Run. Choose the Music model when downloading.
+
 **Tile Run beta** also supports Forerunner 55, 170, 170 Music and 945, plus fēnix 6, 6S, 6 Pro, 6S Pro and 6X Pro using the same buttons as Forerunner. The vívoactive 4 has an experimental touch build for Tile Run. Choose the exact model at [Tile Run](https://pikos.org/tilerun/#download). The Forerunner 55 keeps nearby roads and local tile history on the watch, with worldwide history on Pikos. The standard 6 and 6S have limited space for roads and worldwide history.
 
 ## Linux tools
