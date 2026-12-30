@@ -97,6 +97,10 @@ function auth(create) {
   $("title").textContent = $("submit").textContent = create
     ? "Create account"
     : "Sign in";
+  if (sport === "run" && location.hash === "#link")
+    $("title").textContent = create
+      ? "Create an account to pair your watch"
+      : "Sign in to enter your pairing code";
   $("switch").textContent = create ? "Sign in" : "Create account";
   $("credentials").elements.password.autocomplete = create
     ? "new-password"
@@ -120,7 +124,7 @@ function openLink() {
   }
   window.runMap?.();
   $("linkPanel").hidden = false;
-  $("linkPanel").scrollIntoView({ block: "start" });
+  $("linkPanel").scrollIntoView({ block: "center" });
   $("pair").elements.code.focus({ preventScroll: true });
 }
 if ($("setupLink"))
@@ -244,7 +248,25 @@ $("model").onchange = () => {
 $("model").onchange();
 $("pair").onsubmit = async (e) => {
   e.preventDefault();
-  await api("pair", { code: e.target.elements.code.value });
+  const button = e.target.querySelector("button");
+  const error = $("pairError");
+  if (button.disabled) return;
+  button.disabled = true;
+  error.textContent = "";
+  try {
+    await api("pair", { code: e.target.elements.code.value });
+  } catch (err) {
+    error.textContent =
+      err.message === "Invalid or expired code"
+        ? "Invalid or expired code. Reopen " +
+          product +
+          " on the watch and enter the code shown there."
+        : err.message;
+    e.target.elements.code.select();
+    return;
+  } finally {
+    button.disabled = false;
+  }
   e.target.reset();
   $("linkPanel").hidden = true;
   testSync(true);
@@ -397,16 +419,17 @@ async function refresh(recenter = false) {
   $("mini").textContent = (user.cells.length - big).toLocaleString();
   renderWatches();
   window.checkDelivery?.();
-  if (location.hash === "#link") {
-    history.replaceState(null, "", location.pathname);
-    openLink();
-  }
   if (!map) {
     init();
     fit();
   } else if (recenter) fit();
   draw();
   window.runRefresh?.();
+  if (location.hash === "#link") {
+    history.replaceState(null, "", location.pathname);
+    openLink();
+  }
+
   await window.planInit();
 }
 $("refresh").onclick = () => refresh(true);

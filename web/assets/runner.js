@@ -33,10 +33,30 @@ if (sport === "run") {
   status.id = "delivery";
   const title = document.createElement("h3");
   title.textContent = "Your watch";
+  $("join").textContent = "Enter pairing code";
+  const panel = $("linkPanel"),
+    formCode = $("pair").elements.code;
+  panel.querySelector("h3").textContent = "Enter pairing code";
+  panel.querySelector("p").textContent =
+    "Open Tile Run on your watch. Type the 8 characters shown there within 10 minutes. Keep Garmin Connect open on your phone.";
+  formCode.placeholder = "8 characters";
+  formCode.setAttribute("aria-label", "Watch pairing code");
+  formCode.setAttribute("autocomplete", "one-time-code");
+  formCode.oninput = () => ($("pairError").textContent = "");
+  $("pair").querySelector("button").textContent = "Pair watch";
+  $("pair").querySelector("button").className = "primary";
+  panel.append(panel.querySelector("a"));
+  $("linkWatch").onclick = () => {
+    $("devices").hidden = !$("devices").hidden;
+    $("linkWatch").setAttribute("aria-expanded", String(!$("devices").hidden));
+  };
+  $("linkWatch").setAttribute("aria-controls", "devices");
+  $("linkWatch").setAttribute("aria-expanded", "false");
+  $("devices").hidden = true;
   setup.querySelector("a").remove();
   setup.prepend($("testSync"));
   $("linkWatch").classList.add("primary");
-  right.append(title, status, setup, $("testResult"), $("linkPanel"));
+  right.append(title, panel, status, setup, $("devices"), $("testResult"));
   left.append(
     $("planTools"),
     $("planState"),
@@ -103,19 +123,20 @@ if (sport === "run") {
     }
     if (help || hash === "kml" || hash === "privacy") $(hash)?.scrollIntoView();
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#link") openLink();
+    else route();
+  });
   route();
   window.runRefresh = () => {
     $("see").hidden = true;
     if (nav.parentElement === dashboard) {
       const watchShortcut = document.createElement("button");
       watchShortcut.id = "watchShortcut";
-      watchShortcut.textContent = "Your watch";
-      watchShortcut.onclick = () => {
-        show("overview");
-        right.scrollIntoView({ block: "start" });
-      };
-      document.querySelector("header").append(watchShortcut, nav);
+      watchShortcut.textContent = "Enter pairing code";
+      watchShortcut.className = "primary";
+      watchShortcut.onclick = openLink;
+      document.querySelector("header").append(nav, watchShortcut);
       $("loginCard").append($("account"));
       settings.append($("privacy"));
       $("privacy").querySelector("summary").textContent =
@@ -124,6 +145,14 @@ if (sport === "run") {
       overview.append($("mapGuide"));
       guide.classList.add("signedGuide");
       fillProfile();
+    }
+    const unpaired = $("testSync").hidden;
+    right.classList.toggle("unpaired", unpaired);
+    title.hidden = setup.hidden = status.hidden = unpaired;
+    if (unpaired) {
+      panel.hidden = false;
+      $("devices").hidden = true;
+      $("linkWatch").setAttribute("aria-expanded", "false");
     }
     $("big").nextSibling.textContent =
       $("big").textContent === "1" ? " Tile" : " Tiles";
@@ -280,13 +309,8 @@ if (sport === "run") {
         panel.append(row);
         return text;
       }
-      if (!watches.length) {
-        line(
-          "Get connected",
-          $("testSync").hidden
-            ? "Open Tile Run on your watch and enter its code here."
-            : "Linked. Open Tile Run with Garmin Connect running.",
-        );
+      if (!watches.length && !$("testSync").hidden) {
+        line("Linked", "Open Tile Run with Garmin Connect running.");
       }
       if (
         shown &&

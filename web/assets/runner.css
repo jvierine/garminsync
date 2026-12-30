@@ -180,9 +180,6 @@
   }
 }
 
-#watchShortcut {
-  display: none;
-}
 @media (max-width: 850px) {
   #watchShortcut {
     display: block;
@@ -221,5 +218,73 @@
     flex: 1;
     padding: 8px 4px;
     font-size: 0.83rem;
+  }
+}
+.runDesk #linkPanel {
+  margin: 0 0 14px;
+  border: 0;
+  padding: 14px;
+  background: #e6f5ee;
+  scroll-margin-top: 12px;
+}
+.runDesk #linkPanel h3 {
+  margin: 0 0 6px;
+  font-size: 1.2rem;
+}
+.runDesk #linkPanel p {
+  margin: 6px 0;
+}
+.runDesk #linkPanel a {
+  display: inline-block;
+  margin-top: 10px;
+  color: #116554;
+}
+.runDesk #pair {
+  gap: 8px;
+}
+.runDesk #pair input {
+  padding: 8px;
+  margin: 0;
+  font-family: monospace;
+}
+.runDesk #pair input::placeholder {
+  text-transform: none;
+  font: 14px system-ui;
+}
+#pairError {
+  color: #aa3618;
+}
+#pairError:empty {
+  display: none;
+}
+.watchSide.unpaired {
+  padding: 0;
+  border-color: #a6cbba;
+  background: #e6f5ee;
+}
+.watchSide.unpaired #linkPanel {
+  margin: 0;
+  padding: 18px;
+}
+@media (max-width: 1060px) {
+  .tilerun header:has(#runNav) {
+    height: auto;
+    padding-top: 14px;
+    gap: 10px;
+  }
+  #runNav {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  #watchShortcut {
+    padding: 10px;
+    font-size: 0.89rem;
+  }
+}
+@media (max-width: 850px) {
+  .watchSide.unpaired,
+  .watchSide:has(#linkPanel:not([hidden])) {
+    grid-row: 1;
   }
 }
