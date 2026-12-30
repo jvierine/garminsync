@@ -406,47 +406,19 @@ function renderWatches() {
   $("devices").replaceChildren();
   const watches = user.devices.filter(([, , r]) => !r || r.sport === sport);
   $("testSync").hidden = !watches.length;
-  $("storage").textContent = watches.length
-    ? "Waiting for a storage report. Open the updated watch app and refresh."
-    : "";
+  if (initial) estimateMap();
   $("linkWatch").textContent = watches.length ? "Manage watches" : "Link watch";
-  const mib = (n) => (n / 1048576).toFixed(2) + " MiB";
   watches
     .sort((a, b) => (b[2]?.seen || 0) - (a[2]?.seen || 0))
     .forEach(([id, stamp, r], i) => {
       const row = document.createElement("p"),
         remove = document.createElement("button");
+      const name = r ? r.model.toUpperCase() : "Watch " + (i + 1);
       row.textContent =
-        "Watch " +
-        (i + 1) +
-        " · " +
-        (stamp ? new Date(stamp * 1000).toLocaleString() : "Awaiting sync");
-      if (r) {
-        const summary =
-          r.model.toUpperCase() +
-          " · " +
-          states[r.state] +
-          " · " +
-          mib(r.left) +
-          " estimated free";
-        if (i === 0)
-          $("storage").textContent =
-            summary + " · " + new Date(r.seen * 1000).toLocaleString();
-        row.textContent =
-          summary +
-          " of " +
-          mib(r.capacity) +
-          " app budget. Map data " +
-          mib(r.used) +
-          ", free RAM " +
-          Math.round(r.ram / 1024) +
-          " KiB. Last report " +
-          new Date(r.seen * 1000).toLocaleString() +
-          ". Estimate includes a reserve for activities and metadata. Actual storage may differ.";
-        if (r.state === "partial")
-          row.textContent +=
-            " Some map detail may be missing. Check roads and terrain before leaving coverage.";
-      }
+        name +
+        (watches.length > 1 && (stamp || r?.seen)
+          ? " · " + new Date((r?.seen || stamp) * 1000).toLocaleString()
+          : "");
       remove.textContent = "Unlink";
       remove.onclick = async () => {
         if (

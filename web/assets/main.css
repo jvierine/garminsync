@@ -505,10 +505,6 @@ dialog h2 {
 .setup {
   margin: 15px 0;
 }
-#storage {
-  font-size: 0.92rem;
-  font-weight: 600;
-}
 #linkPanel {
   margin: 14px 0;
 }
@@ -855,6 +851,7 @@ dialog h2 {
   background: #fff0cd;
   color: #7b4800;
 }
+#mapSize.fitAlert,
 .fitAlert {
   background: #fff0e8;
   border-left: 4px solid #b62e0a;

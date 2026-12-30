@@ -58,15 +58,9 @@ if (sport === "run") {
   const title = document.createElement("h3");
   title.textContent = "Your watch";
   setup.querySelector("a").remove();
-  $("devices").before($("storage"));
   setup.prepend($("testSync"));
   $("linkWatch").classList.add("primary");
-  const areaBox = fold(
-    "Change watch area",
-    $("planTools"),
-    $("planState"),
-    $("mapSize"),
-  );
+  const areaBox = fold("Change watch area", $("planTools"), $("planState"));
   const gps = document.createElement("button");
   gps.textContent = "Follow watch GPS";
   gps.onclick = async () => {
@@ -87,6 +81,7 @@ if (sport === "run") {
   right.append(
     title,
     status,
+    $("mapSize"),
     gps,
     setup,
     $("testResult"),
@@ -177,7 +172,7 @@ if (sport === "run") {
                   " visits",
             w.world === total ? "ok" : "",
           );
-        if (w.fixed || w.matches)
+        if (!current && (w.fixed || w.matches))
           line("Visited in this area", counts(w.expectedBig, w.expectedMini));
         line(
           "On watch",

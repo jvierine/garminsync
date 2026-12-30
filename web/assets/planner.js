@@ -487,23 +487,53 @@ async function providerSetup() {
   }
 }
 let estimateId = 0;
+function showMapSize(bytes, watches) {
+  const label = $("mapSize");
+  const lines = [];
+  let warn = false;
+  for (const w of watches.length ? watches : [null]) {
+    const n = bytes ?? w?.used;
+    const prefix = watches.length > 1 ? w.model.toUpperCase() + " · " : "";
+    const size = n < 5243 ? "<0.01 MiB" : (n / 1048576).toFixed(2) + " MiB";
+    const change =
+      sport === "ski"
+        ? widthChoice() > 32
+          ? "Choose a smaller area."
+          : "Turn off the slope layer."
+        : "Choose another area.";
+    if (bytes == null && w?.state === "full") {
+      if (sport !== "ski") lines.push(prefix + "Map won’t fit. " + change);
+      warn = true;
+    } else if (n > 0) {
+      const subject = prefix + "The map takes up " + size;
+      if (!w) lines.push(subject + ". Open the watch app to check fit.");
+      else if (n > w.capacity - 131072) {
+        lines.push(subject + " and won’t fit. " + change);
+        warn = true;
+      } else if (bytes != null && n > w.free) {
+        lines.push(subject + " and may not fit. " + change);
+        warn = true;
+      } else lines.push(subject + " and will probably fit on your device.");
+    }
+  }
+  label.textContent = lines.join("\n");
+  label.hidden = !lines.length;
+  label.classList.toggle("fitAlert", warn);
+}
 async function estimateMap() {
   const id = ++estimateId,
     label = $("mapSize");
   const selected = area || (sport === "ski" ? lastArea : null);
-  const warning = $("fitWarning");
-  warning.hidden = true;
-  label.hidden = !selected && sport !== "ski";
   if (!selected) {
-    label.textContent =
-      "Fit unknown until the watch sends its GPS area and available storage.";
+    const reports = user.devices
+      .map(([, , r]) => r)
+      .filter((r) => r?.sport === sport);
+    showMapSize(null, reports);
     return;
   }
-  label.textContent = "Checking selected map size…";
-  const size = (n) =>
-    n < 1048576
-      ? Math.ceil(n / 1024) + " KiB"
-      : (n / 1048576).toFixed(2) + " MiB";
+  label.hidden = false;
+  label.classList.remove("fitAlert");
+  label.textContent = "Checking map size…";
   try {
     for (let count = 0; count < 32; count++) {
       const data = await api("map-size", {
@@ -515,65 +545,16 @@ async function estimateMap() {
       });
       if (id !== estimateId) return;
       if (data.waiting) {
-        label.textContent =
-          "Preparing map. Size unknown until the map is built.";
+        label.textContent = "Preparing map…";
         await new Promise((resolve) => setTimeout(resolve, 5000));
         if (id !== estimateId) return;
         continue;
       }
-      const lines = [
-        (area ? "Vector map · " : "Estimate at last watch location · ") +
-          size(data.bytes) +
-          (data.partial ? " · partial detail" : ""),
-      ];
-      if (!data.watches.length)
-        lines.push("Open the linked watch app to check available space.");
-      for (const w of data.watches) {
-        const stale = Date.now() / 1000 - w.seen > 86400;
-        if (
-          sport === "ski" &&
-          (data.bytes > w.free || data.bytes > w.capacity - 131072)
-        ) {
-          const impossible = data.bytes > w.capacity - 131072;
-          warning.hidden = false;
-          warning.textContent =
-            (impossible
-              ? "Map won’t fit. "
-              : "Map exceeds the last reported free space. It may fit after replacing the previous map. ") +
-            (widthChoice() > 32
-              ? "Choose a smaller area."
-              : "Turn off the slope layer or change area.");
-        }
-        const verdict = stale
-          ? "Fit unknown · refresh watch storage"
-          : data.bytes <= w.free && data.bytes <= w.capacity - 131072
-            ? "Should fit"
-            : data.bytes > w.capacity - 131072
-              ? "Too large"
-              : "May fit after replacing cached data";
-        lines.push(
-          w.model.toUpperCase() +
-            " · " +
-            verdict +
-            " · " +
-            size(w.free) +
-            " free at last report",
-        );
-      }
-      if (sport !== "ski")
-        lines.push(
-          "Phone relays " +
-            data.pages +
-            " map packets, up to " +
-            size(data.maxPage) +
-            " each. Phone storage is not reported.",
-        );
-      label.textContent = lines.join("\n");
+      showMapSize(data.bytes, data.watches);
       return;
     }
     label.textContent = "Size unavailable. Reopen the page to check again.";
   } catch {
-    if (id === estimateId)
-      label.textContent = "Could not estimate map size. Fit is unknown.";
+    if (id === estimateId) label.textContent = "Map size unavailable.";
   }
 }

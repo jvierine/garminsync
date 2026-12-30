@@ -4,7 +4,6 @@ let lastArea,
   skiPoll = 0;
 const sizeName = { 32: "Small", 64: "Medium", 96: "Large", 768: "Regional" };
 const when = (t) => new Date(t * 1000).toLocaleString();
-const memory = (n) => (n / 1048576).toFixed(2) + " MiB";
 function mapWidth(a, side) {
   const centre = extent(a, side).getCenter();
   return (
@@ -27,7 +26,7 @@ function sizes() {
   }
 }
 function skiControls() {
-  $("auto").hidden = $("storage").hidden = true;
+  $("auto").hidden = true;
   $("skiOptions").hidden = $("skiStatus").hidden = false;
   $("pick").textContent = "Choose fixed area";
   $("follow").onchange = () => {
@@ -119,7 +118,7 @@ async function watchReport() {
         item(
           card,
           "p",
-          "Map won’t fit. Choose a smaller area, save and reopen Skimo. If already on Small, turn off the slope layer.",
+          "Choose a smaller area or turn off the slope layer.",
           "fitAlert",
         ).setAttribute("role", "alert");
       if (a) {
@@ -174,17 +173,6 @@ async function watchReport() {
           "p",
           "Install the latest SKIMO.PRG and open Skimo to confirm the area and layers.",
         );
-      item(
-        card,
-        "p",
-        "Last contact " +
-          when(w.seen) +
-          " · " +
-          memory(w.free) +
-          " free of " +
-          memory(w.capacity) +
-          " app storage (estimated)",
-      );
     }
     item(
       frag,
