@@ -15,6 +15,17 @@ An interruption can leave a partial day. Reconnect to finish it.
 Unchanged files can be hard-linked between days, so treat backups as read-only.
 By default no files are written to the watch. The service runs while logged in.
 
+## Exclude a specific watch
+
+Put the decimal unit ID from the top-level `<Id>` in `GARMIN/GarminDevice.xml`
+in `~/.local/share/garminsync/excluded-units`, one ID per line. Keep this file
+private. Restart with `systemctl --user restart garminsync`. The exclusion
+skips USB backup and the local Tile Run plugin for that unit. Other watches
+keep their existing model support.
+
+Run `garminsync check-watch /path/to/storage` on a mounted watch to check
+the exclusion without syncing. Point it at the directory containing `GARMIN`.
+
 ## Install on Arch Linux
 
 Install stable Rust with Cargo, pkgconf, glib2, libusb, gvfs, gvfs-mtp, rsync and libnotify.

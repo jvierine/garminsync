@@ -80,7 +80,36 @@ fn notify(s: &str) {
         .status();
 }
 
+fn exclusions() -> Result<Vec<u32>> {
+    let path = glib::home_dir().join(".local/share/garminsync/excluded-units");
+    let text = match fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        result => result?,
+    };
+    text.split_whitespace()
+        .map(|s| s.parse().context("Invalid excluded unit ID"))
+        .collect()
+}
+
+fn excluded(source: &Path, ids: &[u32]) -> Result<bool> {
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let xml = fs::read_to_string(source.join(MARKER))?;
+    let doc = roxmltree::Document::parse(&xml)?;
+    let id = doc
+        .root_element()
+        .children()
+        .find(|n| n.is_element() && n.tag_name().name() == "Id")
+        .and_then(|n| n.text())
+        .context("Missing watch unit ID")?
+        .trim()
+        .parse::<u32>()?;
+    Ok(ids.contains(&id))
+}
+
 fn watch() -> Result<()> {
+    let ids = exclusions()?;
     let _monitor = gio::VolumeMonitor::get();
     let ctx = glib::MainContext::default();
     let mut current = None;
@@ -113,10 +142,19 @@ fn watch() -> Result<()> {
             let result = (|| -> Result<()> {
                 if pid == 3 {
                     println!("Requesting temporary file transfer mode");
-                    usb::switch(bus, addr)?;
+                    if !usb::switch(bus, addr, &ids)? {
+                        done = true;
+                        println!("Skipping excluded watch");
+                        return Ok(());
+                    }
                     next = Instant::now() + Duration::from_secs(30);
                 } else {
                     let source = storage(bus, addr)?;
+                    if excluded(&source, &ids)? {
+                        done = true;
+                        println!("Skipping excluded watch");
+                        return Ok(());
+                    }
                     let today = glib::DateTime::now_local()?.format("%F")?;
                     let target = Path::new(ROOT).join(today.as_str());
                     println!("Checking {}", target.display());
@@ -155,12 +193,23 @@ fn main() -> Result<()> {
     let root = Path::new(ROOT).join("connect");
     match args.first().map(String::as_str) {
         Some("watch") => watch(),
+        Some("check-watch") if args.len() == 2 => {
+            println!(
+                "{}",
+                if excluded(Path::new(&args[1]), &exclusions()?)? {
+                    "Excluded"
+                } else {
+                    "No matching exclusion"
+                }
+            );
+            Ok(())
+        }
         Some("tiles") => tiles::cli(&args[1..]),
         Some("import") if args.len() == 2 => connect::import(Path::new(&args[1]), &root),
         Some("reindex") if args.len() == 2 => connect::reindex(Path::new(&args[1])),
         Some("list") => connect::list(&root, &args[1..]),
         _ => bail!(
-            "Usage: garminsync watch | tiles enable|disable|build|status|history | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
+            "Usage: garminsync watch | check-watch STORAGE | tiles enable|disable|build|status|history | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
         ),
     }
 }
@@ -168,6 +217,23 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exclude_only_matching_unit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        fs::create_dir(dir.path().join("GARMIN"))?;
+        for id in [42, 43] {
+            fs::write(
+                dir.path().join(MARKER),
+                format!(
+                    r#"<Device xmlns="urn:garmin"><Model><Description>Forerunner 645 Music</Description></Model><Id>{id}</Id></Device>"#
+                ),
+            )?;
+            assert_eq!(excluded(dir.path(), &[42])?, id == 42);
+        }
+        fs::write(dir.path().join(MARKER), "<Device/>")?;
+        assert!(excluded(dir.path(), &[42]).is_err());
+        Ok(())
+    }
     #[test]
     fn history() -> Result<()> {
         let temp = tempfile::tempdir()?;

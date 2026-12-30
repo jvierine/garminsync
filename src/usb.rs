@@ -77,11 +77,21 @@ impl Protocol for Link {
     }
 }
 
-fn request(link: &mut impl Protocol) -> Result<()> {
+fn request(link: &mut impl Protocol, excluded: &[u32]) -> Result<bool> {
     for _ in 0..3 {
         link.send(0, 5, &[])?;
-        if link.wait(0, 6, 1)?.is_none() {
+        let Some(session) = link.wait(0, 6, 1)? else {
             continue;
+        };
+        // Garmin session-start response contains the little-endian unit ID.
+        if !excluded.is_empty()
+            && excluded.contains(&u32::from_le_bytes(
+                session
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("Invalid session unit ID"))?,
+            ))
+        {
+            return Ok(false);
         }
         link.send(20, 8843, &[])?;
         let status = link.wait(20, 8843, 5)?.unwrap_or_default();
@@ -92,12 +102,13 @@ fn request(link: &mut impl Protocol) -> Result<()> {
             protocols.as_chunks::<3>().0.contains(&[b'A', 0x1a, 4]),
             "Missing A1050 support"
         );
-        return link.send(20, 1071, &[0]);
+        link.send(20, 1071, &[0])?;
+        return Ok(true);
     }
     bail!("Garmin session timed out")
 }
 
-pub fn switch(bus: u8, address: u8) -> Result<()> {
+pub fn switch(bus: u8, address: u8, excluded: &[u32]) -> Result<bool> {
     let devices = rusb::devices()?;
     let dev = devices
         .iter()
@@ -131,9 +142,11 @@ pub fn switch(bus: u8, address: u8) -> Result<()> {
     };
     link.handle.set_auto_detach_kernel_driver(true)?;
     link.handle.claim_interface(0)?;
-    request(&mut link)?;
+    if !request(&mut link, excluded)? {
+        return Ok(false);
+    }
     std::thread::sleep(Duration::from_secs(1));
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -148,7 +161,7 @@ mod tests {
         }
         fn wait(&mut self, _: u8, id: u16, _: u64) -> Result<Option<Vec<u8>>> {
             Ok(Some(match id {
-                6 => vec![],
+                6 => 42u32.to_le_bytes().to_vec(),
                 8843 => vec![self.0],
                 253 => vec![b'A', self.1 as u8, (self.1 >> 8) as u8],
                 _ => unreachable!(),
@@ -156,10 +169,16 @@ mod tests {
         }
     }
     #[test]
+    fn excluded_unit_stops_after_session_start() {
+        let mut w = Watch(0, 1050, RefCell::default());
+        assert!(!request(&mut w, &[42]).unwrap());
+        assert_eq!(*w.2.borrow(), vec![5]);
+    }
+    #[test]
     fn switch_only_supported_unlocked() {
         for (lock, cap, ok) in [(0, 1050, true), (1, 1050, false), (0, 10, false)] {
             let mut w = Watch(lock, cap, RefCell::default());
-            assert_eq!(request(&mut w).is_ok(), ok);
+            assert_eq!(request(&mut w, &[43]).is_ok(), ok);
             assert_eq!(w.2.borrow().contains(&1071), ok);
         }
         assert_eq!(
