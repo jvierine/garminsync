@@ -12,11 +12,36 @@ if (sport === "run") {
     return box;
   }
   const guide = fold(
-    "Install Tile Run · screenshots and downloads",
+    "Setup · pair or install Tile Run",
     $("phone"),
     $("download"),
   );
   guide.id = "guide";
+  const download = $("download");
+  const instructions = fold(
+    "Show detailed instructions and screenshots",
+    $("phone"),
+    download.querySelector(".screens"),
+    download.querySelector(".provenance"),
+  );
+  instructions.id = "setupInstructions";
+  guide.append(instructions);
+  const guestPair = document.createElement("button");
+  guestPair.className = "primary";
+  guestPair.textContent = "Sign in to enter your pairing code";
+  guestPair.onclick = openLink;
+  download.before(guestPair);
+  download.querySelector("small").remove();
+  download.querySelector("h2").textContent = "Install Tile Run";
+  const steps = download.querySelector(".instructions");
+  steps.remove();
+  const hint = document.createElement("p");
+  hint.textContent =
+    "Copy TILERUN.PRG to GARMIN/APPS by USB, then eject the watch.";
+  download.querySelector("h2").after(hint);
+  const controls = $("controls");
+  instructions.append(controls, controls.nextElementSibling);
+
   document.querySelector(".hero .primary").href = "#download";
   const totals = dashboard.querySelector(".stats");
   totals.prepend(document.createElement("strong"));
@@ -94,7 +119,9 @@ if (sport === "run") {
     const hash = location.hash.slice(1);
     const help = setupLinks.includes(hash);
     if (hash === "kml" || hash === "privacy") $(hash).open = true;
-    if (help) guide.open = true;
+    if (help || hash === "setup") guide.open = true;
+    if (["phone", "usb", "connect"].includes(hash)) instructions.open = true;
+    else if (hash === "setup") instructions.open = false;
     if (user && nav.parentElement !== dashboard) {
       const page = help
         ? "setup"
@@ -111,16 +138,25 @@ if (sport === "run") {
         if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       }
-      if (page === "setup") guide.open = true;
+      // Keep a single pairing form so typed codes survive navigation.
+      if (page === "setup") {
+        guide.open = true;
+        if (panel.parentNode !== guide) download.before(panel);
+        panel.hidden = false;
+      } else if (panel.parentNode === guide) {
+        title.after(panel);
+        panel.hidden = !$("testSync").hidden;
+      }
       if (page === "scores") loadScores();
       else version++;
       if (page === "overview") {
         map.invalidateSize({ pan: false });
         if (active && active !== page) delivery();
       }
-      if (active !== page) window.scrollTo(0, 0);
+      if (active !== page || hash === "setup") window.scrollTo(0, 0);
       active = page;
     }
+    if (!user && hash === "setup") guide.scrollIntoView();
     if (help || hash === "kml" || hash === "privacy") $(hash)?.scrollIntoView();
   }
   window.addEventListener("hashchange", () => {
@@ -143,6 +179,7 @@ if (sport === "run") {
         "Privacy and account deletion";
       imports.append($("kml"));
       overview.append($("mapGuide"));
+      guestPair.remove();
       guide.classList.add("signedGuide");
       fillProfile();
     }

@@ -220,34 +220,34 @@
     font-size: 0.83rem;
   }
 }
-.runDesk #linkPanel {
+.tilerun #linkPanel {
   margin: 0 0 14px;
   border: 0;
   padding: 14px;
   background: #e6f5ee;
   scroll-margin-top: 12px;
 }
-.runDesk #linkPanel h3 {
+.tilerun #linkPanel h3 {
   margin: 0 0 6px;
   font-size: 1.2rem;
 }
-.runDesk #linkPanel p {
+.tilerun #linkPanel p {
   margin: 6px 0;
 }
-.runDesk #linkPanel a {
+.tilerun #linkPanel a {
   display: inline-block;
   margin-top: 10px;
   color: #116554;
 }
-.runDesk #pair {
+.tilerun #pair {
   gap: 8px;
 }
-.runDesk #pair input {
+.tilerun #pair input {
   padding: 8px;
   margin: 0;
   font-family: monospace;
 }
-.runDesk #pair input::placeholder {
+.tilerun #pair input::placeholder {
   text-transform: none;
   font: 14px system-ui;
 }
@@ -287,4 +287,52 @@
   .watchSide:has(#linkPanel:not([hidden])) {
     grid-row: 1;
   }
+}
+
+.tilerun #guide > #linkPanel,
+.tilerun #guide > #download {
+  max-width: 680px;
+  margin: 0 auto 20px;
+  padding: clamp(16px, 3vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.tilerun #guide > #linkPanel {
+  border-color: #a6cbba;
+}
+.tilerun #guide > #linkPanel h3 {
+  font-size: 1.45rem;
+}
+.tilerun #guide #pair button {
+  padding: 10px 14px;
+}
+.tilerun #guide > #download {
+  background: white;
+}
+.tilerun #download h2 {
+  font-size: 1.2rem;
+  margin: 0;
+  letter-spacing: normal;
+}
+.tilerun #download p {
+  margin: 6px 0 12px;
+}
+.tilerun #download .columns {
+  display: block;
+  margin: 0;
+}
+.tilerun #download #model {
+  max-width: 100%;
+  margin: 6px 0 12px;
+}
+#setupInstructions:not([open]) {
+  max-width: 680px;
+  margin: auto;
+}
+#setupInstructions summary {
+  color: #116554;
+}
+#guide > button {
+  display: block;
+  margin: 16px auto;
 }

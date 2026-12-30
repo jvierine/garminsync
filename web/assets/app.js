@@ -268,6 +268,7 @@ $("pair").onsubmit = async (e) => {
     button.disabled = false;
   }
   e.target.reset();
+  window.runMap?.();
   $("linkPanel").hidden = true;
   testSync(true);
   await refresh();
