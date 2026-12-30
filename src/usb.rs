@@ -1,3 +1,4 @@
+use crate::units::Policy;
 use anyhow::{Result, bail, ensure};
 use rusb::{DeviceHandle, Direction, GlobalContext, TransferType};
 use std::time::{Duration, Instant};
@@ -77,15 +78,15 @@ impl Protocol for Link {
     }
 }
 
-fn request(link: &mut impl Protocol, excluded: &[u32]) -> Result<bool> {
+fn request(link: &mut impl Protocol, policy: &Policy) -> Result<bool> {
     for _ in 0..3 {
         link.send(0, 5, &[])?;
         let Some(session) = link.wait(0, 6, 1)? else {
             continue;
         };
         // Garmin session-start response contains the little-endian unit ID.
-        if !excluded.is_empty()
-            && excluded.contains(&u32::from_le_bytes(
+        if !policy.unrestricted()
+            && !policy.permits(u32::from_le_bytes(
                 session
                     .try_into()
                     .map_err(|_| anyhow::anyhow!("Invalid session unit ID"))?,
@@ -108,7 +109,7 @@ fn request(link: &mut impl Protocol, excluded: &[u32]) -> Result<bool> {
     bail!("Garmin session timed out")
 }
 
-pub fn switch(bus: u8, address: u8, excluded: &[u32]) -> Result<bool> {
+pub fn switch(bus: u8, address: u8, policy: &Policy) -> Result<bool> {
     let devices = rusb::devices()?;
     let dev = devices
         .iter()
@@ -142,7 +143,7 @@ pub fn switch(bus: u8, address: u8, excluded: &[u32]) -> Result<bool> {
     };
     link.handle.set_auto_detach_kernel_driver(true)?;
     link.handle.claim_interface(0)?;
-    if !request(&mut link, excluded)? {
+    if !request(&mut link, policy)? {
         return Ok(false);
     }
     std::thread::sleep(Duration::from_secs(1));
@@ -171,14 +172,48 @@ mod tests {
     #[test]
     fn excluded_unit_stops_after_session_start() {
         let mut w = Watch(0, 1050, RefCell::default());
-        assert!(!request(&mut w, &[42]).unwrap());
+        assert!(
+            !request(
+                &mut w,
+                &Policy {
+                    excluded: vec![42],
+                    ..Default::default()
+                }
+            )
+            .unwrap()
+        );
+        assert_eq!(*w.2.borrow(), vec![5]);
+    }
+    #[test]
+    fn other_unit_never_requests_transfer() {
+        let mut w = Watch(0, 1050, RefCell::default());
+        assert!(
+            !request(
+                &mut w,
+                &Policy {
+                    allowed: Some(vec![43]),
+                    ..Default::default()
+                }
+            )
+            .unwrap()
+        );
         assert_eq!(*w.2.borrow(), vec![5]);
     }
     #[test]
     fn switch_only_supported_unlocked() {
         for (lock, cap, ok) in [(0, 1050, true), (1, 1050, false), (0, 10, false)] {
             let mut w = Watch(lock, cap, RefCell::default());
-            assert_eq!(request(&mut w, &[43]).is_ok(), ok);
+            assert_eq!(
+                request(
+                    &mut w,
+                    &Policy {
+                        allowed: Some(vec![42]),
+                        ..Default::default()
+                    }
+                )
+                .is_ok(),
+                ok
+            );
             assert_eq!(w.2.borrow().contains(&1071), ok);
         }
         assert_eq!(

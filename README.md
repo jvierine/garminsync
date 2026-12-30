@@ -46,6 +46,8 @@ The beta apps install over USB and sync through Garmin Connect on your phone. Yo
 | Search activities, sleep, heart rate and other data from Garmin Connect exports | [Import and query account archives](docs/linux.md#garmin-connect-account-archives) |
 | Build personal maps locally for a Forerunner 165 without a Pikos account | [Legacy Tile Run USB plugin](docs/legacy-tile-run.md) |
 
+[Sync only your watch](docs/linux.md#sync-only-your-watch) if you also connect other people’s watches.
+
 Backups go to `/data/garmin/YYYY-MM-DD/`. The service runs while you’re logged in and reads from the watch by default. Keep backups and account exports private.
 
 ## Development

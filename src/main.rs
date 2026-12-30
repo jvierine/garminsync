@@ -1,5 +1,6 @@
 mod connect;
 mod tiles;
+mod units;
 mod usb;
 use anyhow::{Context, Result, bail, ensure};
 use gio::{glib, prelude::*};
@@ -80,78 +81,46 @@ fn notify(s: &str) {
         .status();
 }
 
-fn exclusions() -> Result<Vec<u32>> {
-    let path = glib::home_dir().join(".local/share/garminsync/excluded-units");
-    let text = match fs::read_to_string(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        result => result?,
-    };
-    text.split_whitespace()
-        .map(|s| s.parse().context("Invalid excluded unit ID"))
-        .collect()
-}
-
-fn excluded(source: &Path, ids: &[u32]) -> Result<bool> {
-    if ids.is_empty() {
-        return Ok(false);
-    }
-    let xml = fs::read_to_string(source.join(MARKER))?;
-    let doc = roxmltree::Document::parse(&xml)?;
-    let id = doc
-        .root_element()
-        .children()
-        .find(|n| n.is_element() && n.tag_name().name() == "Id")
-        .and_then(|n| n.text())
-        .context("Missing watch unit ID")?
-        .trim()
-        .parse::<u32>()?;
-    Ok(ids.contains(&id))
-}
-
-fn watch() -> Result<()> {
-    let ids = exclusions()?;
+fn watch(policy: units::Policy) -> Result<()> {
+    let mut states = std::collections::HashMap::new();
     let _monitor = gio::VolumeMonitor::get();
     let ctx = glib::MainContext::default();
-    let mut current = None;
-    let mut done = false;
-    let mut next = Instant::now();
-    let mut failures = 0u32;
     println!("Waiting for Garmin USB connections");
     loop {
         while ctx.pending() {
             ctx.iteration(false);
         }
-        let device = rusb::devices()?.iter().find_map(|d| {
-            let desc = d.device_descriptor().ok()?;
-            (desc.vendor_id() == 0x091e && matches!(desc.product_id(), 3 | 0x5150)).then_some((
-                d.bus_number(),
-                d.address(),
-                desc.product_id(),
-            ))
-        });
-        if current != device {
-            current = device;
-            done = false;
-            failures = 0;
-            next = Instant::now();
-        }
-        if let Some((bus, addr, pid)) = device
-            && !done
-            && Instant::now() >= next
-        {
+        let devices: Vec<_> =
+            rusb::devices()?
+                .iter()
+                .filter_map(|d| {
+                    let desc = d.device_descriptor().ok()?;
+                    (desc.vendor_id() == 0x091e && matches!(desc.product_id(), 3 | 0x5150))
+                        .then_some((d.bus_number(), d.address(), desc.product_id()))
+                })
+                .collect();
+        states.retain(|key, _| devices.contains(key));
+        for (bus, addr, pid) in devices {
+            let (done, next, failures) =
+                states
+                    .entry((bus, addr, pid))
+                    .or_insert((false, Instant::now(), 0u32));
+            if *done || Instant::now() < *next {
+                continue;
+            }
             let result = (|| -> Result<()> {
                 if pid == 3 {
                     println!("Requesting temporary file transfer mode");
-                    if !usb::switch(bus, addr, &ids)? {
-                        done = true;
+                    if !usb::switch(bus, addr, &policy)? {
+                        *done = true;
                         println!("Skipping excluded watch");
                         return Ok(());
                     }
-                    next = Instant::now() + Duration::from_secs(30);
+                    *next = Instant::now() + Duration::from_secs(30);
                 } else {
                     let source = storage(bus, addr)?;
-                    if excluded(&source, &ids)? {
-                        done = true;
+                    if !policy.accepts(&source)? {
+                        *done = true;
                         println!("Skipping excluded watch");
                         return Ok(());
                     }
@@ -159,7 +128,7 @@ fn watch() -> Result<()> {
                     let target = Path::new(ROOT).join(today.as_str());
                     println!("Checking {}", target.display());
                     backup(&source, &target)?;
-                    done = true;
+                    *done = true;
                     match tiles::after_backup(&source) {
                         Ok(true) => {
                             notify("Backup and Tile Run map sync complete. Safe to disconnect.")
@@ -177,12 +146,12 @@ fn watch() -> Result<()> {
             })();
             if let Err(e) = result {
                 eprintln!("Backup pending: {e:#}");
-                failures += 1;
-                if failures == 3 {
+                *failures += 1;
+                if *failures == 3 {
                     notify("Backup pending. Retrying while connected. See garminsync journal.");
                 }
-                next =
-                    Instant::now() + Duration::from_secs((3u64 << (failures - 1).min(5)).min(60));
+                *next =
+                    Instant::now() + Duration::from_secs((3u64 << (*failures - 1).min(5)).min(60));
             }
         }
         thread::sleep(Duration::from_secs(3));
@@ -191,15 +160,21 @@ fn watch() -> Result<()> {
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let root = Path::new(ROOT).join("connect");
+    let dir = glib::home_dir().join(".local/share/garminsync");
     match args.first().map(String::as_str) {
-        Some("watch") => watch(),
+        Some("watch") => watch(units::Policy::load(&dir)?),
+        Some("allow-only") if args.len() == 2 => {
+            units::allow_only(&dir, Path::new(&args[1]))?;
+            println!("Only this watch is allowed. Restart garminsync.service to apply.");
+            Ok(())
+        }
         Some("check-watch") if args.len() == 2 => {
             println!(
                 "{}",
-                if excluded(Path::new(&args[1]), &exclusions()?)? {
+                if !units::Policy::load(&dir)?.accepts(Path::new(&args[1]))? {
                     "Excluded"
                 } else {
-                    "No matching exclusion"
+                    "Allowed"
                 }
             );
             Ok(())
@@ -209,7 +184,7 @@ fn main() -> Result<()> {
         Some("reindex") if args.len() == 2 => connect::reindex(Path::new(&args[1])),
         Some("list") => connect::list(&root, &args[1..]),
         _ => bail!(
-            "Usage: garminsync watch | check-watch STORAGE | tiles enable|disable|build|status|history | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
+            "Usage: garminsync watch | allow-only STORAGE | check-watch STORAGE | tiles enable|disable|build|status|history | import EXPORT.zip | reindex IMPORT_DIR | list [category] [YYYY-MM-DD] [YYYY-MM-DD]"
         ),
     }
 }
@@ -217,23 +192,6 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn exclude_only_matching_unit() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        fs::create_dir(dir.path().join("GARMIN"))?;
-        for id in [42, 43] {
-            fs::write(
-                dir.path().join(MARKER),
-                format!(
-                    r#"<Device xmlns="urn:garmin"><Model><Description>Forerunner 645 Music</Description></Model><Id>{id}</Id></Device>"#
-                ),
-            )?;
-            assert_eq!(excluded(dir.path(), &[42])?, id == 42);
-        }
-        fs::write(dir.path().join(MARKER), "<Device/>")?;
-        assert!(excluded(dir.path(), &[42]).is_err());
-        Ok(())
-    }
     #[test]
     fn history() -> Result<()> {
         let temp = tempfile::tempdir()?;

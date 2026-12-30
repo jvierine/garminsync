@@ -15,6 +15,29 @@ An interruption can leave a partial day. Reconnect to finish it.
 Unchanged files can be hard-linked between days, so treat backups as read-only.
 By default no files are written to the watch. The service runs while logged in.
 
+## Sync only your watch
+
+By default the service accepts every supported watch. If you also connect
+development watches, stop the service before connecting them. With your own
+watch mounted, use the directory containing its `GARMIN` folder as STORAGE.
+
+```sh
+systemctl --user stop garminsync
+garminsync allow-only /path/to/storage
+garminsync check-watch /path/to/storage
+systemctl --user start garminsync
+```
+
+`allow-only` replaces the local allowlist with the watch's unique Garmin unit
+ID. The service checks this ID before requesting USB transfer and checks the
+mounted device again before backup and automatic map updates. Another watch of
+the same model remains available for manual app installation.
+
+To allow several watches, put one decimal unit ID per line in
+`~/.local/share/garminsync/allowed-units`. An empty file blocks every watch.
+Remove the file to restore the default. Explicit exclusions always win.
+Restart the service after changes. Keep both ID files private.
+
 ## Exclude a specific watch
 
 Put the decimal unit ID from the top-level `<Id>` in `GARMIN/GarminDevice.xml`
