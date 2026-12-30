@@ -10,7 +10,16 @@ TILES = HERE.parent / "tiles"
 sys.path.insert(0, str(TILES))
 from build import signing_key, STATE
 
+MIP_RUNNERS = {
+    "fr945": 240,
+    "fenix6": 260,
+    "fenix6s": 240,
+    "fenix6pro": 260,
+    "fenix6spro": 240,
+    "fenix6xpro": 280,
+}
 MODELS = {
+    **MIP_RUNNERS,
     "fr165": 390,
     "fr165m": 390,
     "fr265": 416,
@@ -82,7 +91,7 @@ def build(job, *, key, simulator=None, project=None):
         assert product in ("run", "ski", "mountain") and model in MODELS
         uuid = "cafecafe" + uuid[8:]
     width = MODELS[model]
-    touch = not model.startswith("fr")
+    touch = not model.startswith(("fr", "fenix"))
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         shutil.copy(TILES / "monkey.jungle", out)
@@ -104,6 +113,8 @@ def build(job, *, key, simulator=None, project=None):
                 + "<iq:permissions/>"
                 + manifest.split("</iq:permissions>")[1]
             )
+        if model in MIP_RUNNERS or project:
+            manifest = manifest.replace('minSdkVersion="4.2.0"', 'minSdkVersion="3.3.0"')
         (out / "manifest.xml").write_text(manifest)
         res = out / "resources"
         res.mkdir()
@@ -145,6 +156,8 @@ def build(job, *, key, simulator=None, project=None):
                 width=5,
             )
             d.text((21, 33), title[0], fill="white")
+        if model in MIP_RUNNERS:
+            icon = icon.resize((40, 40))
         icon.save(res / "icon.png")
         src = out / "source"
         src.mkdir()
@@ -160,6 +173,25 @@ def build(job, *, key, simulator=None, project=None):
             "PROFILE_NAME", model
         )
         base = (TILES / "source/TileRun.mc").read_text()
+        if model in MIP_RUNNERS:
+            if capacity == 262144:
+                base = base.replace("const PAN_PAD=32;", "const PAN_PAD=8;")
+            # CIQ 3 uses the original bitmap constructor. A 16-colour
+            # buffer keeps the panning surface within the 128 KiB app heap.
+            base = base.replace(
+                "G.createBufferedBitmap({:width=>bufferWidth,:height=>bufferHeight}).get()",
+                "new G.BufferedBitmap({:width=>bufferWidth,:height=>bufferHeight,:palette=>"
+                "[0x000000,0x000055,0x005555,0x0055aa,0x555555,0xaaaaaa,0xffffff,0x55ffff,"
+                "0x55aaaa,0x00ffaa,0xffff00,0xffaa00,0xff5500,0x005500,0x00aaaa,0x5555aa]})",
+            )
+            for old, new in [
+                ("0x061116", "0x000055"), ("0x102433", "0x005555"),
+                ("0x003a26", "0x005500"), ("0xffdf30", "0xffff00"),
+                ("0xffad23", "0xffaa00"), ("0x55ff98", "0x55ffaa"),
+                ("0x17252c", "0x000000"), ("0x124470", "0x000055"),
+            ]:
+                cloud = cloud.replace(old, new)
+                base = base.replace(old, new)
         if touch:
             (src / "Touch.mc").write_text(
                 (HERE / "watch/Touch.mc")
@@ -320,6 +352,7 @@ if __name__ == "__main__":
                     (p, m)
                     for p in os.environ.get("PRODUCTS", ",".join(PRODUCTS)).split(",")
                     for m in (sys.argv[1:] or MODELS)
+                    if m not in MIP_RUNNERS or p == "run"
                 ],
             )
         )

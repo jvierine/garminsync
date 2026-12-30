@@ -526,6 +526,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             _=>"",
         })
         .replace("@reportDuration", if slug=="skimo" {"Skimo reports stay shared indefinitely unless you withdraw them or delete your account."} else {"Mountain Run reports expire after 30 days."})
+        .replace("<!--run-models-->", if slug=="tilerun" {include_str!("../run-models.html")} else {""})
         .replace("<!--kml-->", if slug=="tilerun" {include_str!("../kml.html")} else {""})
         .replace("<!--setup-->", if slug=="tilerun" {include_str!("../setup.html")} else {""})
         .replace("@install", if slug=="tilerun" {"#phone"} else {"#download"})

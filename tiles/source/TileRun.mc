@@ -169,7 +169,7 @@ class RunMap extends Ui.View {
         if (newMini) {
             fresh[k]=true; small++;
             if (cacheArea==area && cacheScale<=64 && canvas!=null) {
-                overviewDot(canvas.getDc(),cacheX+32,cacheY-bufferTop,cacheScale/8,i,j,true);
+                overviewDot(canvas.getDc(),cacheX+PAN_PAD,cacheY-bufferTop,cacheScale/8,i,j,true);
             }
         }
         if (newBig || newMini) { alertTile(newBig); }
@@ -274,6 +274,7 @@ class RunMap extends Ui.View {
     // One transient viewport in graphics memory. Resume at feature boundaries
     // to stay under the watch watchdog even on the busiest urban streets.
     var bufferTop=0,bufferWidth=0,bufferHeight=0;
+    const PAN_PAD=32;
     var canvas, cacheX, cacheY, cacheArea=-1, cacheScale=0;
     var pending=[], remaining=0, data, cursor, limit, group;
     // Paint overview dots once per cached tile. Keep paths visible at low zoom.
@@ -296,15 +297,15 @@ class RunMap extends Ui.View {
     }
     function vectors(dc,ox,oy,span) {
         if (canvas==null) {
-            // Allow a 32 px pan in either direction before redrawing.
-            bufferTop=dc.getHeight()*82/390-44;
-            bufferWidth=dc.getWidth()+64;
-            bufferHeight=dc.getHeight()*319/390-bufferTop+32;
+            // Leave room for panning in either direction before redrawing.
+            bufferTop=dc.getHeight()*82/390-12-PAN_PAD;
+            bufferWidth=dc.getWidth()+2*PAN_PAD;
+            bufferHeight=dc.getHeight()*319/390-bufferTop+PAN_PAD;
             canvas=G.createBufferedBitmap({:width=>bufferWidth,:height=>bufferHeight}).get();
         }
         var pen=canvas.getDc();
-        if (area!=cacheArea || span!=cacheScale || ox-cacheX>32 || cacheX-ox>32 ||
-            oy-cacheY>32 || cacheY-oy>32) {
+        if (area!=cacheArea || span!=cacheScale || ox-cacheX>PAN_PAD || cacheX-ox>PAN_PAD ||
+            oy-cacheY>PAN_PAD || cacheY-oy>PAN_PAD) {
             cacheArea=area; cacheScale=span; cacheX=ox; cacheY=oy;
             pen.setColor(palette[0],palette[0]); pen.clear();
             pending=[]; data=null;
@@ -312,7 +313,7 @@ class RunMap extends Ui.View {
                 var top=oy-bufferTop+j*span;
                 if (top+span<=0 || top>=bufferHeight) { continue; }
                 for (var i=0;i<12;i++) {
-                    var left=ox+32+i*span;
+                    var left=ox+PAN_PAD+i*span;
                     if (left+span>0 && left<bufferWidth) { pending.add([area*144+j*12+i,left,top]); }
                 }
             }
@@ -328,7 +329,7 @@ class RunMap extends Ui.View {
             if (cursor>=limit) {
                 if (group>level || group>=4 || cursor>=data.size()) {
                     if (span<=64) {
-                        overviewTile(pen,cacheX+32,cacheY-bufferTop,span/8,tile[0]%144);
+                        overviewTile(pen,cacheX+PAN_PAD,cacheY-bufferTop,span/8,tile[0]%144);
                         budget-=220;
                     }
                     data=null; remaining--; continue;
@@ -352,7 +353,7 @@ class RunMap extends Ui.View {
             }
             if (polygon!=null) { pen.fillPolygon(polygon); }
         }
-        dc.drawBitmap(ox-cacheX-32,oy-cacheY+bufferTop,canvas);
+        dc.drawBitmap(ox-cacheX-PAN_PAD,oy-cacheY+bufferTop,canvas);
         if (remaining>0) { Ui.requestUpdate(); }
     }
     function map(dc) {

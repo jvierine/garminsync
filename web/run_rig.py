@@ -26,7 +26,7 @@ STAGES = ["pair", "ready", "large", "mini", "paused", "saved", "synced"]
 
 
 def inject(src, model, manual=False):
-    touch = not model.startswith("fr")
+    touch = not model.startswith(("fr", "fenix"))
     test = (HERE / "watch/RunTest.mc").read_text()
     if manual:
         # Keep the seed, then leave START/BACK and touch gestures to the tester.
@@ -60,16 +60,11 @@ def inject(src, model, manual=False):
     for i, x in enumerate([47.5, 48.01, 48.5, 56.5, 57.5]):
         ll = degrees(72392 + x, 29624 + 48.5)
         test = test.replace("P" + str(i), f"[{ll[0]:.11f}d,{ll[1]:.11f}d]")
-    for name, n, x, y in [("ROWS", 96, 47, 48), ("BIG", 12, 5, 6)]:
-        test = test.replace(
-            name,
-            json.dumps(
-                [
-                    "0" * n if i != y else "0" * x + "1" + "0" * (n - x - 1)
-                    for i in range(n)
-                ]
-            ),
-        )
+    # Use the production unpacker so each row occupies real heap space.
+    packed = bytearray(1170)
+    for bit in [48 * 96 + 47, 96 * 96 + 6 * 12 + 5]:
+        packed[bit // 8] |= 1 << (bit % 8)
+    test = test.replace("PACKED", base64.b64encode(packed).decode())
     lines = bytes(
         [
             6,
@@ -211,7 +206,8 @@ def capture(env, folder, name, box, size):
             )
 
         mask = max(
-            (background("#061116"), background("#001010")),
+            (background("#000055"),) if folder.name in builder["MIP_RUNNERS"]
+            else (background("#061116"), background("#001010")),
             key=lambda m: m.histogram()[255],
         )
         box = mask.getbbox()
@@ -295,7 +291,9 @@ def check_frames(folder):
     # Distinguish a real render from a stale launcher, black screen or crash.
     for stage, color in zip(
         STAGES,
-        ["#ffdf30", "#102433", "#003a26", "#003a26", "#ffad23", "#ffdf30", "#55ff98"],
+        ["#ffff00", "#005555", "#005500", "#005500", "#ffaa00", "#ffff00", "#55ffaa"]
+        if folder.name in builder["MIP_RUNNERS"]
+        else ["#ffdf30", "#102433", "#003a26", "#003a26", "#ffad23", "#ffdf30", "#55ff98"],
     ):
         with Image.open(folder / (stage + ".png")) as frame:
             if frame.size != (MODELS[folder.name],) * 2:
@@ -322,7 +320,7 @@ def report(out, results):
         folder = out / model
         passed = result.startswith("PASS")
         ok = "ok" if passed else "fail"
-        input_type = "Buttons" if model.startswith("fr") else "Touch"
+        input_type = "Buttons" if model.startswith(("fr", "fenix")) else "Touch"
         body = ""
         log = ""
         if (folder / "run.log").exists():

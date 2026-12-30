@@ -87,9 +87,11 @@ Create a hosted [Stripe payment link](https://docs.stripe.com/payment-links/crea
 
 Open the updated watch app with Garmin Connect connected, then refresh the sport page. Manage watches shows the latest report for each linked installation. Legacy links have no sport or storage details until updated.
 
-The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
+The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve (48 KiB on the standard fēnix 6 and 6S) and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
 
 ## Tile Run simulator tests
+
+For Tile Run on Forerunner 945 and the fēnix 6 family, install the fr945, fenix6, fenix6s, fenix6pro, fenix6spro and fenix6xpro profiles. These use Connect IQ 3.3 or later, buttons and a 16-colour map buffer. The standard 6 and 6S have a 128 KiB app heap and 256 KiB of app storage. Large histories and dense road networks can exceed that storage.
 
 Use the Linux Connect IQ SDK, device profiles and matching simulator fonts installed for the build. The automated run also needs Xvfb and Pillow with XCB support. Close any existing Garmin simulator before a batch run. From the repository root, the following commands run all supported watches, a selection, or a single interactive session.
 

@@ -24,7 +24,8 @@
             screen.code=null;
             screen.planning=true;
             screen.pinned=true;
-            screen.install(72392,29624,ROWS,BIG);
+            var grid=screen.world.unpack(screen.world.decode("PACKED"));
+            screen.install(72392,29624,grid[0],grid[1]);
             for (var j=4;j<9;j++) {
                 for (var i=4;i<10;i++) {
                     Store.setValue("v"+(j*12+i),[72392,29624,"ROAD"]);

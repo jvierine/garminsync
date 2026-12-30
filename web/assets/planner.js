@@ -589,7 +589,7 @@ function showMapSize(bytes, watches) {
     } else if (n > 0) {
       const subject = prefix + "The map takes up " + size;
       if (!w) lines.push(subject + ". Open the watch app to check fit.");
-      else if (n > w.capacity - 131072) {
+      else if (n > w.capacity - (w.capacity <= 262144 ? 49152 : 131072)) {
         lines.push(subject + " and won’t fit. " + change);
         warn = true;
       } else if (bytes != null && n > w.free) {

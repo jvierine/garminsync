@@ -83,7 +83,8 @@ class CloudMap extends RunMap {
         if (clearing<144) {timer.start(method(:clearOldMap),60,false);}
         else {cacheArea=-1;sync();}
     }
-    function storageLeft() { return PROFILE_LIMIT-used-131072-queue.size()*16-(world==null ? 0 : world.usedBytes()); }
+    // The 256 KiB devices only cache the running grid and road vectors.
+    function storageLeft() { return PROFILE_LIMIT-used-(PROFILE_LIMIT<=262144 ? 49152 : 131072)-queue.size()*16-(world==null ? 0 : world.usedBytes()); }
     function cache(key,entry) {
         var diff=entry[entry.size()-1].length()-payload(key);
         if (diff>0 && diff>storageLeft()) { full=true;return false; }
@@ -357,7 +358,7 @@ class CloudMap extends RunMap {
             }
             install(d["x"],d["y"],d["bits"],d["large"]);
             gridReceipt=d["receipt"];gridBig=d["bigCount"];gridMini=d["miniCount"];
-            if (sport.equals("ski") && (!roads || !contourReady || (terrain!=0 && !terrainReady))) {
+            if ((PROFILE_LIMIT<=262144 && !roads) || (sport.equals("ski") && (!roads || !contourReady || (terrain!=0 && !terrainReady)))) {
                 if (!roads) {Store.deleteValue("roads");}
                 if (!contourReady) {Store.deleteValue("contours");}
                 if (!terrainReady || terrain==0) {Store.deleteValue("terrain");}
