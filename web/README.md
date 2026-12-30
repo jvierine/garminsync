@@ -103,12 +103,14 @@ Use the Linux Connect IQ SDK, device profiles and matching simulator fonts insta
 python="$HOME/.local/share/garminsync/tiles/py/bin/python"
 "$python" web/run_rig.py
 "$python" web/run_rig.py fr265s fr165 fr265 fr965 venu3 vivoactive5
-TEST_EARLY_START=1 "$python" web/run_rig.py fr170 fr55 venu3 --out web/target/start-immediate
+TEST_EARLY_START=1 "$python" web/run_rig.py --out web/target/early-all
 TEST_NO_ROADS=1 "$python" web/run_rig.py fr55 fenix6 fenix6s --out web/target/no-roads
 "$python" web/run_rig.py --manual fr165
 ```
 
-Open `web/target/run-rig/index.html` after a batch. Switch between the seven screens to compare models and expand each log for checks and free memory in bytes. The report embeds all screenshots. Pass `--out DIRECTORY` to keep separate runs. A failed check, missing screenshot, simulator crash or timeout returns a nonzero exit status.
+With no model arguments the rig checks the Tile Run download menu against the build profiles and tests every model. The early-start run exercises recording, pause and resume before the first GPS fix. Both runs check for red and yellow target colours in the map area.
+
+Open `web/target/run-rig/index.html` after a batch. Switch between the seven screens to compare models and expand each log for checks and free memory in bytes. The report embeds all screenshots. Pass `--out DIRECTORY` to keep separate runs. If the simulator stalls before the first screen, the rig retries once in a fresh simulator and keeps the startup log. A failed check, missing screenshot, simulator crash or unresolved timeout returns a nonzero exit status.
 
 Manual mode starts a visible simulator with a sample map. Wait for Ready. Press START or tap the upper half to record and move along the sample track. Switch between Tiles and Tileinhos with BACK or a lower tap. Use UP and DOWN or swipe to zoom. Pause with START or an upper tap, then save with BACK or a hold. The manual fixture leaves the activity queued.
 

@@ -7,6 +7,7 @@ import fcntl
 import html
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess as sp
@@ -245,6 +246,10 @@ def capture(env, folder, name, box, size):
     return box
 
 
+class LaunchTimeout(RuntimeError):
+    """The simulator did not start the fixture."""
+
+
 def run(model, out, env):
     folder = out / model
     folder.mkdir(exist_ok=True)
@@ -259,8 +264,11 @@ def run(model, out, env):
     with log.open("w") as f, log.open() as stream:
         p = sp.Popen(cmd, env=env, stdout=f, stderr=sp.STDOUT, start_new_session=True)
         try:
-            deadline = time.monotonic() + 55
+            started = time.monotonic()
+            deadline = started + 55
             while p.poll() is None:
+                if not seen and time.monotonic() - started > 25:
+                    raise LaunchTimeout("Timed out before the first screen")
                 if time.monotonic() > deadline:
                     raise RuntimeError("Simulator timed out")
                 line = stream.readline()
@@ -272,6 +280,8 @@ def run(model, out, env):
                     time.sleep(0.65)
                     box = capture(env, folder, name, box, MODELS[model])
                     seen.append(name)
+                if line.startswith("FAIL "):
+                    raise RuntimeError(line.strip())
                 if "Encountered an app crash" in line:
                     raise RuntimeError("App crashed")
         finally:
@@ -288,13 +298,39 @@ def run(model, out, env):
 
 NAMES = {
     "pair": "Link",
-    "ready": "Ready",
+    "ready": "Finding GPS" if os.environ.get("TEST_EARLY_START") == "1" else "Ready",
     "large": "Tiles",
     "mini": "Tileinhos",
     "paused": "Paused",
     "saved": "Saved",
     "synced": "Synced",
 }
+
+
+def check_catalog():
+    """Fail a full run if a watch can be selected but cannot be tested, or vice versa."""
+    page = (HERE / "index.html").read_text().replace(
+        "<!--run-models-->", (HERE / "run-models.html").read_text()
+    )
+    menu = page.split('<select id="model">', 1)[1].split("</select>", 1)[0]
+    watches = set(re.findall(r'<option value="([^"]+)"', menu))
+    mismatch = watches.symmetric_difference(MODELS)
+    if mismatch:
+        raise RuntimeError("Tile Run menu and simulator differ for " + ", ".join(sorted(mismatch)))
+
+
+def check_target(frame, stage):
+    # The green recording header alone cannot distinguish the two target views.
+    # Ignore the bezel and text. Eight-colour and MIP screens quantize the hues.
+    size = frame.width
+    center = frame.crop((size // 6, size // 4, 5 * size // 6, 3 * size // 4))
+    colors = center.getcolors(center.width * center.height)
+    pixels = sum(
+        count for count, (red, green, blue) in colors
+        if red > 220 and blue < 120 and (green < 130 if stage == "large" else green >= 155)
+    )
+    if pixels < 30:
+        raise RuntimeError("Missing target colour on " + stage)
 
 
 def check_frames(folder):
@@ -319,6 +355,8 @@ def check_frames(folder):
                 < 12
             ):
                 raise RuntimeError("Missing screen colour on " + stage)
+            if stage in ("large", "mini"):
+                check_target(frame, stage)
             if stage == "saved":
                 previous = frame.copy()
             if (
@@ -339,6 +377,9 @@ def report(out, results):
         log = ""
         if (folder / "run.log").exists():
             log = (folder / "run.log").read_text()
+        if (folder / "launch-timeout.log").exists():
+            body = "<p>Retried after a simulator startup timeout.</p>"
+            log = "Startup timeout\n" + (folder / "launch-timeout.log").read_text() + "\nRetry\n" + log
         if passed:
             for stage in STAGES:
                 data = base64.b64encode(
@@ -390,6 +431,8 @@ def main():
     args = parser.parse_args()
     if args.manual and args.models:
         parser.error("Specify one model after --manual")
+    if not args.manual and not args.models:
+        check_catalog()
     models = list(dict.fromkeys(args.models)) or list(MODELS)
     if not set(models) <= MODELS.keys():
         parser.error("Choose from " + ", ".join(MODELS))
@@ -403,12 +446,23 @@ def main():
     if args.manual:
         return manual_run(args.manual, key)
     results = {}
-    with ThreadPoolExecutor(3) as pool, simulator(args.out) as env:
+    with ThreadPoolExecutor(3) as pool, contextlib.ExitStack() as active:
+        env = active.enter_context(simulator(args.out))
         jobs = {m: pool.submit(compile_test, m, key) for m in models}
         for m in models:
             try:
+                timeout_log = args.out / m / "launch-timeout.log"
+                timeout_log.unlink(missing_ok=True)
                 jobs[m].result()
-                checks = run(m, args.out, env)
+                try:
+                    checks = run(m, args.out, env)
+                except LaunchTimeout:
+                    # Restart only for a stalled launch. Never retry failed checks.
+                    print(m, "startup timeout, restarting simulator", flush=True)
+                    (args.out / m / "run.log").replace(timeout_log)
+                    active.close()
+                    env = active.enter_context(simulator(args.out))
+                    checks = run(m, args.out, env)
                 check_frames(args.out / m)
                 results[m] = f"PASS {checks}"
             except (
