@@ -19,8 +19,9 @@ MIP_RUNNERS = {
     "fenix6spro": 240,
     "fenix6xpro": 280,
 }
+RUN_ONLY = {**MIP_RUNNERS, "fr170": 390, "fr170m": 390}
 MODELS = {
-    **MIP_RUNNERS,
+    **RUN_ONLY,
     "fr165": 390,
     "fr165m": 390,
     "fr265": 416,
@@ -369,7 +370,7 @@ if __name__ == "__main__":
                     (p, m)
                     for p in os.environ.get("PRODUCTS", ",".join(PRODUCTS)).split(",")
                     for m in (sys.argv[1:] or MODELS)
-                    if m not in MIP_RUNNERS or p == "run"
+                    if m not in RUN_ONLY or p == "run"
                 ],
             )
         )
