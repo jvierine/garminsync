@@ -184,6 +184,7 @@ if (sport === "run") {
       fillProfile();
     }
     const unpaired = $("testSync").hidden;
+    $("watchShortcut").hidden = !unpaired;
     right.classList.toggle("unpaired", unpaired);
     title.hidden = setup.hidden = status.hidden = unpaired;
     if (unpaired) {
