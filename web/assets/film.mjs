@@ -623,7 +623,44 @@ async function sounds(mux, frames) {
     meta = undefined;
   }
 }
-export async function render(data, opt, report) {
+// A single scene supplies scrubbed stills and the actual export.
+export async function prepare(data, opt) {
+  const watch = opt.style === "watch",
+    arcade = opt.style === "arcade";
+  const rect =
+    watch || arcade ? [83, (arcade ? 536 : 640) - 160, 554, 337] : [0, 0, W, H];
+
+  const scene = await plan(data, opt, rect[2], rect[3]);
+  const vector = opt.theme === "dark" && data.roads?.length;
+  const bg = vector
+    ? vectorMap(scene.area, data.roads)
+    : await background(scene.area, opt.theme === "topo");
+  const paint = display(data, opt, scene, rect);
+  const graphics = renderer(
+    bg,
+    rect,
+    scene.area,
+    vector ? "vector" : opt.theme,
+  );
+
+  const image = new ImageData(
+    new Uint8ClampedArray(graphics.rgba.buffer),
+    W,
+    H,
+  );
+  return {
+    scene,
+    close: graphics.close,
+    draw(i, ctx) {
+      graphics.draw(scene.frames[i], paint(i));
+      if (ctx) ctx.putImageData(image, 0, 0);
+      return graphics.rgba;
+    },
+  };
+}
+
+export async function encode(player, audio, ctx, report) {
+  const { scene } = player;
   const cfg = {
     codec: "avc1.42001f",
     width: W,
@@ -641,18 +678,6 @@ export async function render(data, opt, report) {
     throw Error(
       "This browser cannot encode H.264. Try current Chrome or Safari.",
     );
-  const watch = opt.style === "watch",
-    arcade = opt.style === "arcade",
-    audio = arcade && opt.sound;
-  const rect =
-    watch || arcade ? [83, (arcade ? 536 : 640) - 160, 554, 337] : [0, 0, W, H];
-  report("Loading map…");
-  const scene = await plan(data, opt, rect[2], rect[3]);
-  const vector = opt.theme === "dark" && data.roads?.length;
-  const bg = vector
-    ? vectorMap(scene.area, data.roads)
-    : await background(scene.area, opt.theme === "topo");
-  const paint = display(data, opt, scene, rect);
   const target = new ArrayBufferTarget();
   const mux = new Muxer({
     target,
@@ -663,15 +688,13 @@ export async function render(data, opt, report) {
     fastStart: "in-memory",
   });
   if (audio) await sounds(mux, scene.frames);
-  const graphics = renderer(
-    bg,
-    rect,
-    scene.area,
-    vector ? "vector" : opt.theme,
-  );
-  let error;
+  let error,
+    completed = 0;
   const enc = new VideoEncoder({
-    output: (chunk, meta) => mux.addVideoChunk(chunk, meta),
+    output: (chunk, meta) => {
+      mux.addVideoChunk(chunk, meta);
+      report(++completed);
+    },
     error: (e) => (error = e),
   });
   try {
@@ -681,8 +704,8 @@ export async function render(data, opt, report) {
       while (enc.encodeQueueSize >= 2 && !error)
         await new Promise((resolve) => setTimeout(resolve, 6));
       if (error) throw error;
-      graphics.draw(scene.frames[i], paint(i));
-      const frame = new VideoFrame(graphics.rgba, {
+      const pixels = player.draw(i, i % 12 === 0 || i === 899 ? ctx : null);
+      const frame = new VideoFrame(pixels, {
         format: "RGBA",
         codedWidth: W,
         codedHeight: H,
@@ -695,7 +718,6 @@ export async function render(data, opt, report) {
         frame.close();
       }
       if (i % 30 === 0) {
-        report("Rendering on this device · " + Math.floor(i / 9) + "%");
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
@@ -705,6 +727,5 @@ export async function render(data, opt, report) {
     return new Blob([target.buffer], { type: "video/mp4" });
   } finally {
     if (enc.state !== "closed") enc.close();
-    graphics.close();
   }
 }

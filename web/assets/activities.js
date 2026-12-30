@@ -10,12 +10,39 @@ if (sport === "run") {
     blobUrl,
     request = 0,
     busy = false;
+  const canvas = $("filmStill"),
+    ctx = canvas.getContext("2d"),
+    seek = $("filmSeek"),
+    progress = $("filmProgress"),
+    make = $("makeFilm");
+  let serial = 0,
+    timer,
+    player,
+    routePromise,
+    routeId,
+    raf;
+  const module = () => import("./film.mjs?v=52");
   function resetFilm() {
+    ++serial;
+    clearTimeout(timer);
+    cancelAnimationFrame(raf);
+    player?.close();
+    player = null;
+    preview.hidden = true;
+    canvas.hidden = false;
+    progress.hidden = true;
+    $("filmTimeline").hidden = false;
+    make.hidden = false;
+    make.textContent = "Create MP4";
+    make.disabled = true;
+    seek.disabled = true;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (blobUrl) {
       preview.pause();
       preview.removeAttribute("src");
       preview.load();
       URL.revokeObjectURL(blobUrl);
+      $("downloadFilm").removeAttribute("href");
       blobUrl = null;
     }
     output.hidden = true;
@@ -23,6 +50,66 @@ if (sport === "run") {
     $("gameRules").hidden = $("fxLabel").hidden =
       $("filmStyle").value !== "arcade";
   }
+  function scrub() {
+    const i = Number(seek.value);
+    $("filmTime").textContent =
+      "0:" + String(Math.round(i / 30)).padStart(2, "0");
+    seek.setAttribute("aria-valuetext", $("filmTime").textContent);
+    player.draw(i, ctx);
+  }
+  seek.oninput = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(scrub);
+  };
+  function updatePreview() {
+    resetFilm();
+    const seq = serial,
+      run = runs[list.selectedIndex];
+    const options = {
+      style: $("filmStyle").value,
+      theme: $("filmTheme").value,
+      follow: $("filmCamera").value === "follow",
+      grid: $("filmGrid").checked,
+      trim: Number($("filmTrim").value),
+    };
+    status.textContent = "Loading preview…";
+    timer = setTimeout(async () => {
+      try {
+        if (!routePromise || routeId !== run.id) {
+          routeId = run.id;
+          routePromise = api("replay", { id: run.id, theme: "dark" });
+        }
+        const [{ prepare }, route] = await Promise.all([
+          module(),
+          routePromise,
+        ]);
+        if (seq !== serial) return;
+        route.metres = run.metres;
+        const next = await prepare(route, options);
+        if (seq !== serial) {
+          next.close();
+          return;
+        }
+        player = next;
+        scrub();
+        status.textContent = "";
+        make.disabled = seek.disabled = false;
+      } catch (error) {
+        if (seq !== serial) return;
+        routePromise = null;
+        status.textContent = error.message;
+        make.disabled = false;
+        make.textContent = "Retry preview";
+      }
+    }, 150);
+  }
+  window.leaveActivities = () => {
+    ++request;
+    if (!busy) {
+      resetFilm();
+      routePromise = null;
+    }
+  };
   function select() {
     resetFilm();
     const run = runs[list.selectedIndex];
@@ -36,6 +123,8 @@ if (sport === "run") {
       run.source;
     $("noTrack").hidden = run.replay;
     form.hidden = !run.replay;
+    seek.value = 450;
+    if (run.replay) updatePreview();
   }
   window.loadActivities = async (start = 0) => {
     if (busy) return;
@@ -92,45 +181,60 @@ if (sport === "run") {
     await api("activity-remove", { id: Number(list.value) });
     loadActivities(offset);
   };
-  form.onchange = resetFilm;
+  form.onchange = (e) => {
+    if (e.target !== seek && !busy) updatePreview();
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (busy) return;
-    resetFilm();
+    if (!player) {
+      updatePreview();
+      return;
+    }
+    cancelAnimationFrame(raf);
     const controls = $("runCard").querySelectorAll("fieldset,button,select");
     busy = true;
+    make.textContent = "Rendering…";
     controls.forEach((el) => (el.disabled = true));
-    status.textContent = "Rendering 30 seconds of video…";
+    progress.hidden = false;
+    progress.value = 0;
+    $("filmTimeline").hidden = true;
+    status.textContent = "Preparing export…";
+    $("filmStage").scrollIntoView({ block: "nearest" });
     try {
-      const { render } = await import("./film.mjs?v=51");
-      const route = await api("replay", {
-        id: Number(list.value),
-        theme: $("filmTheme").value,
-      });
-      route.metres = runs[list.selectedIndex].metres;
-      const movie = await render(
-        route,
-        {
-          style: $("filmStyle").value,
-          theme: $("filmTheme").value,
-          follow: $("filmCamera").value === "follow",
-          grid: $("filmGrid").checked,
-          sound: $("filmFx").checked,
-          trim: Number($("filmTrim").value),
+      const { encode } = await module();
+      const movie = await encode(
+        player,
+        $("filmStyle").value === "arcade" && $("filmFx").checked,
+        ctx,
+        (n) => {
+          progress.value = n;
+          if (n % 9 === 0)
+            status.textContent =
+              n === 900
+                ? "Finishing MP4…"
+                : "Rendering · " + Math.floor(n / 9) + "%";
         },
-        (text) => (status.textContent = text),
       );
       blobUrl = URL.createObjectURL(movie);
       preview.src = $("downloadFilm").href = blobUrl;
-      output.hidden = false;
-      status.textContent = "Ready · " + (movie.size / 1e6).toFixed(1) + " MB";
+      preview.hidden = output.hidden = false;
+      canvas.hidden = make.hidden = true;
+      progress.value = 900;
+      status.textContent = "100% · " + (movie.size / 1e6).toFixed(1) + " MB";
+      player.close();
+      player = null;
       if (!$("activityPage").hidden)
         output.scrollIntoView({ block: "nearest" });
     } catch (err) {
       status.textContent = err.message;
+      progress.hidden = true;
+      $("filmTimeline").hidden = false;
     } finally {
       busy = false;
+      make.textContent = "Create MP4";
       controls.forEach((el) => (el.disabled = false));
+      if ($("activityPage").hidden) window.leaveActivities();
     }
   };
 }

@@ -147,6 +147,8 @@ if (sport === "run") {
         if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       }
+      if (active === "activities" && page !== "activities")
+        window.leaveActivities();
       if (page === "activities" && active !== page) loadActivities();
       for (const link of nav.children) {
         if (link.hash === "#" + (account ? "settings" : page))

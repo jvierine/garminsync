@@ -61,54 +61,94 @@
     </p>
     <form id="film">
       <h3>30-second vertical replay</h3>
-      <fieldset>
-        <label
-          >Style<select id="filmStyle">
-            <option value="watch">Garmin watch</option>
-            <option value="map">Map</option>
-            <option value="arcade">Arcade + map</option>
-          </select></label
-        >
-        <label
-          >Background<select id="filmTheme">
-            <option value="dark">Dark</option>
-            <option value="light">Light</option>
-            <option value="topo">Norgeskart · Norway</option>
-          </select></label
-        >
-        <label
-          >Camera<select id="filmCamera">
-            <option value="follow">Follow runner</option>
-            <option value="overview">Whole route</option>
-          </select></label
-        >
-        <label
-          >Trim each end<select id="filmTrim">
-            <option value="0">Keep full route</option>
-            <option value="100">100 m</option>
-            <option value="200">200 m</option>
-            <option value="500">500 m</option>
-          </select></label
-        >
-        <label><input id="filmGrid" type="checkbox" checked /> Tile grid</label>
-        <label id="fxLabel" hidden
-          ><input id="filmFx" type="checkbox" checked /> Game sounds</label
-        >
-      </fieldset>
-      <p id="gameRules" hidden>
-        Chain Tileinhos for combos. A new Tile earns an extra bonus.
-      </p>
-      <p>
-        Yellow marks new Tileinhos, teal shows earlier visits and orange
-        outlines new Tiles. Older first visits are estimated from available
-        runs.
-      </p>
-      <p>Check the route for private locations before sharing.</p>
-      <button class="primary" id="makeFilm">Create MP4</button>
-      <p role="status" id="filmMessage"></p>
-      <div id="filmOutput" hidden>
-        <video id="filmPreview" playsinline controls preload="metadata"></video>
-        <a id="downloadFilm" download="tile-run.mp4">Download MP4</a>
+      <div class="filmLayout">
+        <div id="filmStage">
+          <canvas
+            id="filmStill"
+            width="720"
+            height="1280"
+            aria-label="Replay preview"
+          ></canvas>
+          <video
+            id="filmPreview"
+            hidden
+            playsinline
+            controls
+            preload="metadata"
+          ></video>
+          <div id="filmTimeline">
+            <input
+              id="filmSeek"
+              type="range"
+              min="0"
+              max="899"
+              value="450"
+              aria-label="Preview time"
+            />
+            <span id="filmTime">0:15</span>
+          </div>
+          <progress
+            id="filmProgress"
+            hidden
+            max="900"
+            aria-label="Video export"
+          ></progress>
+          <p role="status" id="filmMessage"></p>
+        </div>
+        <div class="filmChoices">
+          <fieldset>
+            <label
+              >Style<select id="filmStyle">
+                <option value="watch">Garmin watch</option>
+                <option value="map">Map</option>
+                <option value="arcade">Arcade + map</option>
+              </select></label
+            >
+            <label
+              >Background<select id="filmTheme">
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+                <option value="topo">Norgeskart · Norway</option>
+              </select></label
+            >
+            <label
+              >Camera<select id="filmCamera">
+                <option value="follow">Follow runner</option>
+                <option value="overview">Whole route</option>
+              </select></label
+            >
+            <label
+              >Trim each end<select id="filmTrim">
+                <option value="0">Keep full route</option>
+                <option value="100">100 m</option>
+                <option value="200">200 m</option>
+                <option value="500">500 m</option>
+              </select></label
+            >
+            <label
+              ><input id="filmGrid" type="checkbox" checked /> Tile grid</label
+            >
+            <label id="fxLabel" hidden
+              ><input id="filmFx" type="checkbox" checked /> Game sounds</label
+            >
+          </fieldset>
+          <p id="gameRules" hidden>
+            Chain Tileinhos for combos. A new Tile earns an extra bonus.
+          </p>
+          <button class="primary" id="makeFilm">Create MP4</button>
+          <div id="filmOutput" hidden>
+            <a id="downloadFilm" download="tile-run.mp4">Download MP4</a>
+          </div>
+          <p>Check the route for private locations before sharing.</p>
+          <details>
+            <summary>Map colors</summary>
+            <p>
+              Yellow marks new Tileinhos, teal shows earlier visits and orange
+              outlines new Tiles. Older first visits are estimated from
+              available runs.
+            </p>
+          </details>
+        </div>
       </div>
     </form>
     <button id="forgetRun">Remove from history</button>

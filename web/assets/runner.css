@@ -371,7 +371,7 @@
 }
 #film fieldset {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   border: 0;
   min-width: 0;
@@ -389,16 +389,100 @@
 #film p {
   font-size: 0.94rem;
 }
+#activityPage {
+  max-width: 900px;
+}
+.filmLayout {
+  display: grid;
+  grid-template-columns: minmax(210px, 32%) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+#filmStage {
+  min-width: 0;
+  text-align: center;
+}
+#filmStill,
 #filmPreview {
   display: block;
   aspect-ratio: 9/16;
-  width: min(100%, 32vh);
-  margin: 0 auto 14px;
+  width: 100%;
+  height: auto;
   background: #10262e;
-  border-radius: 12px;
+  border-radius: 14px;
 }
-#filmOutput {
-  text-align: center;
+#filmTimeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+#film #filmSeek {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  accent-color: #008469;
+}
+#filmProgress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #008469;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 14px;
+  background: #dcece5;
+}
+#filmProgress::-webkit-progress-bar {
+  background: #dcece5;
+}
+#filmProgress::-webkit-progress-value {
+  background: #008469;
+}
+#filmProgress::-moz-progress-bar {
+  background: #008469;
+}
+#film #filmMessage {
+  font-variant-numeric: tabular-nums;
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+#film .filmChoices > p {
+  margin: 14px 0;
+}
+#film .filmChoices summary {
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .filmLayout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  #filmStage {
+    width: min(100%, 26vh);
+    margin: auto;
+  }
+  #film select {
+    padding: 9px 5px;
+    font-size: 0.9rem;
+  }
+  #film fieldset {
+    gap: 6px 10px;
+  }
+  #makeFilm,
+  #downloadFilm {
+    width: 100%;
+    text-align: center;
+  }
 }
 #downloadFilm {
   display: inline-block;
