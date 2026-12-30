@@ -166,6 +166,7 @@ function arm(mode) {
   }
   tool = mode;
   if (mode === "area") {
+    watchOutline?.remove();
     previousSide = sport === "ski" ? $("side").value : null;
     box?.remove();
     moveDraft();
@@ -606,6 +607,10 @@ async function estimateMap() {
     label = $("mapSize");
   const selected = area || (sport === "ski" ? lastArea : null);
   if (!selected) {
+    if (sport === "run") {
+      label.hidden = true;
+      return;
+    }
     const reports = user.devices
       .map(([, , r]) => r)
       .filter((r) => r?.sport === sport);

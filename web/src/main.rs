@@ -398,7 +398,8 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 let (big,mini):(i64,i64)=c.query_row(
                     "SELECT coalesce(sum(big),0),coalesce(sum(1-big),0) FROM cells WHERE uid=?1 AND x BETWEEN ?2 AND ?2+95 AND y BETWEEN ?3 AND ?3+95",
                     params![u,px.or(x),py.or(y)],|row|Ok((row.get(0)?,row.get(1)?)))?;
-                watches.push(json!({"world":n(10)?,"id":n(0)?,"model":r.get::<_,String>(1)?,"fixed":px.is_some(),"matches":x.is_some()&&(px.is_none()||(px==x&&py==y)),
+                let area = n(8)?.map(|_| json!({"x":x,"y":y}));
+                watches.push(json!({"area":area,"world":n(10)?,"id":n(0)?,"model":r.get::<_,String>(1)?,"fixed":px.is_some(),"matches":x.is_some()&&(px.is_none()||(px==x&&py==y)),
                     "big":n(6)?,"mini":n(7)?,"received":n(8)?,"roads":r.get::<_,Option<String>>(9)?,"expectedBig":big,"expectedMini":mini}));
             }
             json!({"watches":watches,"total":world::count(&c,u)?})

@@ -60,17 +60,11 @@ if (sport === "run") {
   setup.querySelector("a").remove();
   setup.prepend($("testSync"));
   $("linkWatch").classList.add("primary");
-  right.append(
-    title,
-    status,
-    $("mapSize"),
-    setup,
-    $("testResult"),
-    $("linkPanel"),
-  );
+  right.append(title, status, setup, $("testResult"), $("linkPanel"));
   left.append(
     $("planTools"),
     $("planState"),
+    $("mapSize"),
     $("map"),
     $("legend"),
     $("fit").parentElement,
@@ -81,7 +75,8 @@ if (sport === "run") {
   $("pick").textContent = "Pick on map";
   $("refresh").textContent = "Refresh";
   $("scale").options[0].textContent = "Auto grid";
-  let serial = 0;
+  let serial = 0,
+    shown = null;
   async function delivery() {
     if (!user || document.hidden) return;
     const seq = ++serial;
@@ -98,6 +93,7 @@ if (sport === "run") {
         row.className = style;
         row.append(caption, text);
         panel.append(row);
+        return text;
       }
       if (!watches.length) {
         line(
@@ -107,24 +103,56 @@ if (sport === "run") {
             : "Linked. Open Tile Run with Garmin Connect running.",
         );
       }
+      if (
+        shown &&
+        !watches.some(
+          (w) =>
+            w.id === shown.id &&
+            w.area?.x === shown.area.x &&
+            w.area?.y === shown.area.y,
+        )
+      ) {
+        watchOutline?.remove();
+        shown = null;
+      }
       for (const w of watches) {
-        const matched = w.matches && w.received;
-        const current =
-          matched && w.big === w.expectedBig && w.mini === w.expectedMini;
-        const ready = current && w.roads === "cached";
+        const selected = w.fixed && w.matches;
+        const state = {
+          cached: selected ? "Selected map stored" : "Map stored",
+          partial: "Partial map",
+          full: "Storage full",
+          pending: "Grid only",
+        };
         line(
           w.model.toUpperCase(),
-          !w.received
-            ? "Waiting for watch"
-            : !w.matches
-              ? "Connected"
-              : !current
-                ? "New tiles available"
-                : ready
-                  ? "Up to date"
-                  : "Tiles synced",
-          ready ? "ok" : "",
+          w.area ? state[w.roads] || "Grid only" : "Waiting for watch",
+          w.area && w.roads === "cached" ? "ok" : "",
         );
+        if (w.area) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Show on map";
+          button.onclick = () => {
+            arm(null);
+            shown = w;
+            watchOutline?.remove();
+            watchOutline = L.rectangle(extent(w.area, 96), {
+              color: "#2464b2",
+              weight: 3,
+              fill: false,
+              interactive: false,
+            }).addTo(map);
+            watchOutline.bindTooltip(
+              w.model.toUpperCase() +
+                " · " +
+                (selected ? "Selected area" : "Watch area"),
+              { permanent: true, direction: "center" },
+            );
+            map.fitBounds(watchOutline.getBounds(), { padding: [14, 14] });
+            $("map").scrollIntoView({ block: "center" });
+          };
+          line(mapWidth(w.area, 96) + " wide", "").append(button);
+        }
         if (w.world != null)
           line(
             "World history",

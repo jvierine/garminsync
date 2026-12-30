@@ -58,15 +58,16 @@ try:
     assert grid["bigCount"] == grid["miniCount"] == 1
     def delivery():
         return call(a, "delivery", {})["watches"][0]
-    assert delivery()["received"] is None
+    assert delivery()["received"] is None and delivery()["area"] is None
     assert call(b, "delivery", {})["watches"] == []
     watch("report", report=report, receipt="stale")
-    assert delivery()["received"] is None
+    assert delivery()["received"] is None and delivery()["area"] is None
     watch("report", report=report, receipt=grid["receipt"])
     assert delivery()["received"] and delivery()["matches"]
     assert delivery()["roads"] == "partial"
     call(a, "plan", dict(sport="run",x=8,y=8))
     assert not delivery()["matches"]
+    assert delivery()["area"] == dict(x=65536, y=65536)
     call(a, "plan", dict(sport="run"))
     assert grid["bits"][1][1] == "1" and grid["large"][0][0] == "1"
     assert len(call(a, "me", {})["cells"]) == 2
