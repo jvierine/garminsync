@@ -115,7 +115,11 @@ if __name__ == "__main__":
             assert (f'value="{model}"' in page.text) == (path == "tilerun")
         if path == "garmin":
             continue
-        assert "<video" in page.text and "<canvas" not in page.text
+        assert "<video" in page.text
+        assert page.text.count("<canvas") == int(path == "tilerun")
+        assert ('id="filmStill"' in page.text) == (path == "tilerun")
+        assert 'id="pick"' in page.text and 'id="auto"' not in page.text
+        assert "Clear area" not in page.text
         for name in ("replay.mp4", "pair.jpg", "ready.jpg", "map.jpg", "saved.jpg"):
             asset = f"assets/{path}/{name}"
             assert f"/tilerun/{asset}" in page.text

@@ -270,7 +270,6 @@ function initSkiPlanner() {
     route?.remove();
     for (const id of [
       "pick",
-      "auto",
       "side",
       "trips",
       "gpx",
@@ -347,7 +346,6 @@ function endRouteDrawing() {
   $("drawRoute").reset();
   for (const id of [
     "pick",
-    "auto",
     "side",
     "trips",
     "gpx",

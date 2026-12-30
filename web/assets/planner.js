@@ -98,7 +98,6 @@ function choose(next, move = true) {
     }).addTo(map);
     if (move) map.fitBounds(box.getBounds(), { padding: [16, 16] });
   }
-  $("auto").hidden = !area;
   $("planState").textContent = "";
   preview();
   estimateMap();
@@ -207,13 +206,6 @@ function arm(mode) {
 }
 $("pick").onclick = () => arm(tool === "area" ? null : "area");
 $("reportSpot").onclick = () => arm(tool === "spot" ? null : "spot");
-$("auto").onclick = () => {
-  arm(null);
-  $("trips").value = "";
-  showTrip(false);
-  choose(null);
-  savePlan();
-};
 $("terrain").onchange = () => {
   preview();
   estimateMap();
