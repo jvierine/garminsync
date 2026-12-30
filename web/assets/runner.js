@@ -152,6 +152,12 @@ if (sport === "run") {
             $("map").scrollIntoView({ block: "center" });
           };
           line(mapWidth(w.area, 96) + " wide", "").append(button);
+          if (w.fixed && !w.matches) {
+            const notice = document.createElement("div");
+            notice.textContent =
+              "Your watch has a different map. The selected map will sync next time you open Tile Run with your watch connected to Garmin Connect on your phone.";
+            panel.append(notice);
+          }
         }
         if (w.world != null)
           line(
