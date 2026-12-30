@@ -162,6 +162,7 @@ function setupPicker() {
   });
 }
 function arm(mode) {
+  if (tool === "draw" && mode !== "draw") endRouteDrawing();
   if (tool === "area") {
     draftBox?.remove();
     draftBox = draftArea = pointer = null;
@@ -188,9 +189,13 @@ function arm(mode) {
         ? "Select watch area"
         : "Pick on map";
   $("reportSpot").textContent =
-    mode === "spot" ? "Cancel report" : "Mark on map";
+    mode === "spot"
+      ? "Cancel report"
+      : sport === "ski"
+        ? "Share danger spot"
+        : "Mark on map";
   if (!mode) $("planState").textContent = "";
-  if (mode) {
+  if (mode && mode !== "draw") {
     $("planState").textContent =
       mode === "area"
         ? navigator.maxTouchPoints
@@ -205,7 +210,7 @@ $("reportSpot").onclick = () => arm(tool === "spot" ? null : "spot");
 $("auto").onclick = () => {
   arm(null);
   $("trips").value = "";
-  route?.remove();
+  showTrip(false);
   choose(null);
   savePlan();
 };
@@ -215,7 +220,8 @@ $("terrain").onchange = () => {
   savePlan();
 };
 const names = ["", "Cornice", "Crevasse", "Rockfall", "Other hazard"];
-let spotRequest = 0;
+let spotRequest = 0,
+  spotPopup = false;
 async function reportList() {
   if (!alpine) return;
   const ticket = ++spotRequest;
@@ -232,7 +238,7 @@ async function reportList() {
     Math.min(world, se.y),
   ];
   const answer = await api("spots", { view });
-  if (ticket !== spotRequest) return;
+  if (ticket !== spotRequest || spotPopup) return;
   markers.clearLayers();
   $("spotState").textContent =
     answer.spots.length === 500
@@ -273,7 +279,6 @@ async function reportList() {
       b.onclick = async () => {
         await api(own ? "spot-remove" : "vote", { id, vote: n });
         map.closePopup();
-        await reportList();
       };
       card.append(b);
     }
@@ -300,6 +305,10 @@ async function preview() {
   const ticket = ++serial;
   overlay?.remove();
   $("layerStatus").textContent = "";
+  if (sport === "ski" && $("basemap").value === "regobs") {
+    $("terrainLegend").hidden = true;
+    return;
+  }
   const terrain = Number($("terrain").value);
   $("terrainLegend").hidden = !terrain;
   $("terrainLegend").textContent =
@@ -349,11 +358,12 @@ async function preview() {
     "Terrain unavailable or still loading. No conclusions can be drawn from missing shading.";
 }
 async function tripList(id) {
-  const r = await api("planner");
+  const r = await api("planner", { sport });
   $("trips").replaceChildren(
     new Option("No GPX selected", ""),
     ...r.trips.map(([key, title]) => new Option(title, key)),
   );
+  if (sport === "ski") skiLibrary(r);
   $("trips").value = id || "";
   return r[sport];
 }
@@ -361,11 +371,18 @@ async function showTrip(center) {
   route?.remove();
   const id = Number($("trips").value);
   $("deleteTrip").disabled = !id;
+  if (sport === "ski") routeButtons(id);
   if (!id) {
     if (center) savePlan();
     return;
   }
-  const r = await api("trip", { id });
+  const r = await api("trip", { id, sport });
+  if (!r.points && Number($("trips").value) === id) {
+    await tripList();
+    if (sport === "ski") routeButtons(0);
+    notify("This route is no longer available.");
+    return;
+  }
   if (!r.points || Number($("trips").value) !== id) return;
   route = L.polyline(r.points.map(pos), {
     color: "#008777",
@@ -382,18 +399,20 @@ async function showTrip(center) {
         high = Math.floor((Math.min(...vals) - m) / 8) * 8;
       if (low <= high) a[key] = Math.max(low, Math.min(high, a[key]));
     }
+    if (sport === "ski" && !extent(a).contains(b)) {
+      map.fitBounds(b, { padding: [20, 20], maxZoom: 15 });
+      $("planState").textContent =
+        "This route does not fit. Choose a larger watch area or a shorter route.";
+      notify($("planState").textContent);
+      return;
+    }
     pickArea(a);
   }
 }
 $("trips").onchange = () => showTrip(true);
 $("deleteTrip").onclick = async () => {
   const id = Number($("trips").value);
-  if (
-    id &&
-    confirm(
-      "Delete this trip from your private library and remove it from saved plans?",
-    )
-  ) {
+  if (id && confirm("Delete this route and remove it from all saved plans?")) {
     await api("trip-remove", { id });
     await tripList();
     await showTrip(false);
@@ -475,10 +494,11 @@ window.planInit = async () => {
   if (!alpine) await providerSetup();
   if (alpine) {
     grid.remove();
-    map.setView([64, 14], 5);
+    map.setView([64, 14], 5, { animate: false });
   }
   markers = L.layerGroup().addTo(map);
   setupPicker();
+  if (sport === "ski") initSkiPlanner();
   const config = await tripList();
   if (sport === "ski") {
     $("side").value = String(config.side || 96);
@@ -491,6 +511,7 @@ window.planInit = async () => {
   map.on("click", async (e) => {
     const prev = tool;
     if (!prev) return;
+    if (prev === "draw") return addRoutePoint(e.latlng);
     if (prev === "area") return pickArea(square(e.latlng));
     arm(null);
     if (prev === "spot") {
@@ -514,9 +535,20 @@ window.planInit = async () => {
       }
     }
   });
-  map.on("moveend", () => {
-    reportList();
-  });
+  // Leaflet pans to fit a popup. Rebuilding the markers while it moves
+  // would dismiss the vote and withdrawal controls.
+  if (alpine) {
+    map.on("popupopen", () => {
+      spotPopup = true;
+    });
+    map.on("popupclose", () => {
+      spotPopup = false;
+      reportList();
+    });
+    map.on("moveend", () => {
+      if (!spotPopup) reportList();
+    });
+  }
   await reportList();
 };
 

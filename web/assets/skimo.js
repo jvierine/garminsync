@@ -31,6 +31,9 @@ function skiControls() {
     if (tool === "area") {
       sizes();
       moveDraft();
+    } else if ($("trips").value) {
+      sizes();
+      showTrip(true);
     } else {
       choose(area);
       savePlan();
@@ -168,4 +171,266 @@ async function watchReport() {
     if (seq === skiPoll)
       target.textContent = "Watch status unavailable. Retrying automatically.";
   }
+}
+
+// The same route library feeds the browser and the watch plan.
+let skiShared = new Set(),
+  skiOwned = new Set(),
+  draftLine,
+  draftPoints = [];
+function skiLibrary(data) {
+  skiShared = new Set(data.shared.map(([id]) => id));
+  skiOwned = new Set(data.trips.map(([id]) => id));
+  const list = $("trips");
+  list.replaceChildren(new Option("No route selected", ""));
+  for (const [name, items] of [
+    ["My routes", data.trips],
+    ["Community routes", data.shared.filter(([, , own]) => !own)],
+  ]) {
+    if (!items.length) continue;
+    const group = document.createElement("optgroup");
+    group.label = name;
+    for (const [id, title] of items) group.append(new Option(title, id));
+    list.append(group);
+  }
+}
+function routeButtons(id) {
+  const own = skiOwned.has(id),
+    shared = skiShared.has(id);
+  $("shareRoute").hidden = $("deleteTrip").hidden = !own;
+  $("shareRoute").textContent = shared ? "Stop sharing" : "Share route";
+  $("routePrivacy").textContent = !id
+    ? "Routes are private until you share them."
+    : !own
+      ? "Community route · Unverified. The owner can withdraw it."
+      : shared
+        ? "Shared with signed-in Skimo users."
+        : "Private · Only you can see this route.";
+}
+function initSkiPlanner() {
+  const library = $("trips").closest("article");
+  library.id = "routeLibrary";
+  library.querySelector("small").textContent = "MY ROUTES & COMMUNITY";
+  library.querySelector("h3").textContent = "Route library";
+  library.querySelector("p").textContent =
+    "Select a route to plan your watch map. GPX imports use one continuous track or route, simplified to 240 points.";
+  $("trips").setAttribute("aria-label", "Choose route");
+  const share = document.createElement("button");
+  share.id = "shareRoute";
+  const privacy = document.createElement("p");
+  privacy.id = "routePrivacy";
+  privacy.setAttribute("role", "status");
+  $("deleteTrip").before(privacy, share);
+  $("deleteTrip").textContent = "Delete route";
+  share.onclick = async () => {
+    const id = Number($("trips").value),
+      publish = !skiShared.has(id);
+    if (
+      !skiOwned.has(id) ||
+      !confirm(
+        publish
+          ? "Share this route’s name and exact path with all signed-in Skimo users? Check the start and end for private locations. Others can sync the route to a watch."
+          : "Remove this route from the community library and other users’ watch plans? Previously downloaded copies may remain offline.",
+      )
+    )
+      return;
+    share.disabled = true;
+    try {
+      await api("trip-share", { sport, id, share: publish });
+      if (Number($("trips").value) === id) {
+        await tripList(id);
+        routeButtons(id);
+      }
+    } finally {
+      share.disabled = false;
+    }
+  };
+  $("startRoute").after($("kind"), $("reportSpot"));
+  $("reportSpot").textContent = "Share danger spot";
+  $("mapHelpContours").after($("regobsOptions"));
+  $("mapHelpContours").textContent =
+    "Select Varsom / Regobs for Norwegian slope and avalanche runout layers.";
+  $("basemap").add(new Option("Norway · Varsom / Regobs", "regobs"), 1);
+  const watchLayer = document.createElement("label");
+  watchLayer.append("Watch terrain ", $("terrain"));
+  $("skiOptions").append(watchLayer);
+  $("basemap").addEventListener("change", () => {
+    $("mapHelpContours").hidden = $("basemap").value === "regobs";
+    $("regobsOptions").hidden = $("basemap").value !== "regobs";
+    preview();
+    updateNve();
+  });
+  $("skiRunout").onchange = $("skiSlope").onchange = updateNve;
+  map.on("movestart", clearNve);
+  map.on("moveend", updateNve);
+  $("startRoute").onclick = () => {
+    arm("draw");
+    $("drawRoute").hidden = false;
+    $("routeActions").hidden = true;
+    route?.remove();
+    for (const id of [
+      "pick",
+      "auto",
+      "side",
+      "trips",
+      "gpx",
+      "shareRoute",
+      "deleteTrip",
+    ])
+      $(id).disabled = true;
+    draftLine = L.polyline([], {
+      color: "#074d71",
+      weight: 5,
+      interactive: false,
+    }).addTo(map);
+    updateDraft();
+    $("drawRoute").scrollIntoView({ block: "start" });
+  };
+  $("cancelRoute").onclick = () => arm(null);
+  $("undoPoint").onclick = () => {
+    draftPoints.pop()?.remove();
+    updateDraft();
+  };
+  $("drawRoute").onsubmit = async (e) => {
+    e.preventDefault();
+    const title = $("routeName").value.trim(),
+      points = draftPoints.map((m) => point(m.getLatLng()));
+    if (!title || points.length < 2 || new Set(points.map(String)).size < 2)
+      return notify(
+        "Give the route a name and add at least two distinct points.",
+      );
+    $("saveRoute").disabled = true;
+    const current = draftLine;
+    try {
+      const result = await api("trip-add", { sport, title, points });
+      if (current !== draftLine) return;
+      arm(null);
+      await tripList(result.id);
+      await showTrip(true);
+      notify(
+        "Saved privately. Use Share route in the route library to share it.",
+      );
+    } finally {
+      $("saveRoute").disabled = false;
+    }
+  };
+}
+function updateDraft() {
+  const coords = draftPoints.map((m) => m.getLatLng());
+  draftLine.setLatLngs(coords);
+  const metres = coords
+    .slice(1)
+    .reduce((sum, pt, i) => sum + pt.distanceTo(coords[i]), 0);
+  $("routeLength").textContent =
+    coords.length + " / 240 points · " + (metres / 1000).toFixed(2) + " km";
+  $("undoPoint").disabled = !coords.length;
+  $("saveRoute").disabled = coords.length < 2;
+}
+function addRoutePoint(ll) {
+  if (draftPoints.length >= 240)
+    return notify("Route limit reached. Undo a point or save this route.");
+  const marker = L.marker(ll, {
+    draggable: true,
+    icon: L.divIcon({ className: "skiPoint", iconSize: [18, 18] }),
+  }).addTo(map);
+  marker.on("drag", updateDraft);
+  draftPoints.push(marker);
+  updateDraft();
+}
+function endRouteDrawing() {
+  draftLine?.remove();
+  draftLine = null;
+  for (const marker of draftPoints) marker.remove();
+  draftPoints = [];
+  $("routeActions").hidden = false;
+  $("drawRoute").hidden = true;
+  $("drawRoute").reset();
+  for (const id of [
+    "pick",
+    "auto",
+    "side",
+    "trips",
+    "gpx",
+    "shareRoute",
+    "deleteTrip",
+  ])
+    $(id).disabled = false;
+  if (route && $("trips").value) route.addTo(map);
+}
+
+// Request NVE's separate mainland and Svalbard layers for the visible extent.
+// An image is valid only at the bounds used to construct its request.
+let nveImage, nveDelay;
+function clearNve() {
+  clearTimeout(nveDelay);
+  nveImage?.remove();
+  nveImage = null;
+  $("nveState").textContent = "";
+}
+function updateNve() {
+  clearNve();
+  if ($("basemap").value !== "regobs") return;
+  const slope = $("skiSlope").checked,
+    runout = $("skiRunout").checked;
+  $("nveLegend").textContent = [
+    slope ? "Yellow to dark red · slopes from 30° to 50° and steeper." : "",
+    runout
+      ? "Blue · modelled avalanche runout. Avalanches can travel beyond the shading."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (!slope && !runout) return;
+  const state = $("nveState");
+  if (map.getZoom() < 9) {
+    state.textContent = "Zoom in to see NVE terrain.";
+    return;
+  }
+  state.textContent = "Loading NVE terrain…";
+  nveDelay = setTimeout(() => {
+    const b = map.getBounds(),
+      size = map.getSize(),
+      projection = L.CRS.EPSG3857;
+    const a = projection.project(b.getSouthWest()),
+      c = projection.project(b.getNorthEast());
+    const layers = [
+      ...(slope ? [1, 6] : []),
+      ...(runout ? [2, 3, 4, 7, 8, 9] : []),
+    ];
+    const params = new URLSearchParams({
+      bbox: [a.x, a.y, c.x, c.y].join(","),
+      bboxSR: 3857,
+      imageSR: 3857,
+      size: size.x + "," + size.y,
+      layers: "show:" + layers.join(","),
+      format: "png32",
+      transparent: true,
+      f: "image",
+    });
+    const image = L.imageOverlay(
+      "https://gis3.nve.no/arcgis/rest/services/wmts/Bratthet_med_utlop_2024/MapServer/export?" +
+        params,
+      b,
+      {
+        pane: "tilePane",
+        zIndex: 10,
+        opacity: 0.68,
+        attribution: "© NVE",
+        interactive: false,
+      },
+    );
+    nveImage = image;
+    image.on("load", () => {
+      if (image === nveImage)
+        state.textContent =
+          "NVE · Norway and Svalbard. Unshaded areas may lack data.";
+    });
+    image.on("error", () => {
+      if (image === nveImage) {
+        image.remove();
+        state.textContent = "NVE terrain unavailable. Shading is missing.";
+      }
+    });
+    image.addTo(map);
+  }, 220);
 }

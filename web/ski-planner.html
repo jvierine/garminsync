@@ -1,0 +1,40 @@
+<div id="regobsOptions" hidden>
+  <div class="row">
+    <strong>Varsom / Regobs terrain</strong>
+    <label><input type="checkbox" id="skiSlope" /> Slope steepness</label>
+    <label><input type="checkbox" id="skiRunout" /> Avalanche runout</label>
+  </div>
+  <p id="nveLegend"></p>
+  <p id="nveState" role="status"></p>
+  <p>
+    Browser only · Terrain models can miss hazards. Check the
+    <a href="https://www.varsom.no/snoskred/" target="_blank" rel="noopener"
+      >avalanche forecast</a
+    >.
+  </p>
+</div>
+<div id="routeTools">
+  <div class="row" id="routeActions">
+    <button class="primary" id="startRoute">Draw route</button>
+    <a href="#routeLibrary">Route library</a>
+  </div>
+  <form id="drawRoute" hidden>
+    <div class="row">
+      <input
+        id="routeName"
+        aria-label="Route name"
+        required
+        maxlength="80"
+        placeholder="Route name"
+      />
+      <button type="button" id="undoPoint">Undo</button>
+      <button type="button" id="cancelRoute">Cancel</button>
+      <button class="primary" id="saveRoute">Save route</button>
+    </div>
+    <p>
+      Tap the map to add points. Drag to adjust. Straight lines only. Routes
+      start private.
+    </p>
+    <strong id="routeLength" role="status"></strong>
+  </form>
+</div>

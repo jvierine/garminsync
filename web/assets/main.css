@@ -879,3 +879,95 @@ dialog h2 {
     overflow-wrap: anywhere;
   }
 }
+#regobsOptions,
+#routeTools {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 12px 0;
+}
+#regobsOptions p,
+#routeTools p {
+  margin: 6px 0;
+  font-size: 0.92rem;
+}
+#regobsOptions p:empty,
+#routeTools p:empty {
+  display: none;
+}
+#regobsOptions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#regobsOptions input {
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  accent-color: #126381;
+}
+#routeTools .row {
+  gap: 8px;
+}
+#routeTools #kind {
+  flex: 1;
+  min-width: 125px;
+}
+#routeName {
+  flex: 1;
+  min-width: 150px;
+}
+#routeTools button,
+#routeLibrary button,
+#routeLibrary .button {
+  padding: 10px 12px;
+}
+#routeLibrary button,
+#routeLibrary .button {
+  margin: 0 6px 6px 0;
+}
+#routeLibrary {
+  scroll-margin-top: 14px;
+}
+#routeLibrary p {
+  font-size: 0.93rem;
+}
+#nveState {
+  font-weight: 650;
+}
+.skiPoint {
+  background: #fff;
+  border: 3px solid #094b66;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0006;
+}
+.skimo #map {
+  scroll-margin-block: 12px;
+}
+.skimo #mapHelpContours {
+  margin: 6px 0;
+}
+.skimo #mapHelpContours:empty {
+  display: none;
+}
+.skimo #routeTools:has(#drawRoute:not([hidden])) + #planState {
+  display: none;
+}
+@media (max-width: 650px) {
+  #routeName {
+    flex-basis: 100%;
+  }
+  #routeTools button {
+    font-size: 0.85rem;
+    padding: 10px;
+  }
+  #routeTools #kind {
+    max-width: 100%;
+  }
+  .skimo #map {
+    height: 52svh;
+    min-height: 290px;
+  }
+}

@@ -22,7 +22,7 @@ function addContours(map, streets) {
       maxZoom: 19,
     },
   );
-  const sources = { streets, norway, japan };
+  const sources = { streets, norway, japan, regobs: norway };
   const picker = $("basemap");
   picker.value = "streets";
   picker.onchange = () => {

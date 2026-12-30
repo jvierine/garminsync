@@ -4,6 +4,8 @@ pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS trips(
  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER REFERENCES users ON DELETE CASCADE,
  title TEXT NOT NULL, points TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS shared_ski_routes(
+ trip INTEGER PRIMARY KEY REFERENCES trips ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS plans(
  uid INTEGER REFERENCES users ON DELETE CASCADE, sport TEXT, x INTEGER, y INTEGER,
  trip INTEGER REFERENCES trips ON DELETE SET NULL, terrain INTEGER, PRIMARY KEY(uid,sport));
@@ -140,11 +142,11 @@ fn query_spots(
     }
     Ok(out)
 }
-fn trip(c: &Connection, u: i64, id: i64) -> Result<Option<Value>> {
+fn trip(c: &Connection, u: i64, id: i64, ski: bool) -> Result<Option<Value>> {
     let data: Option<String> = c
         .query_row(
-            "SELECT points FROM trips WHERE uid=? AND id=?",
-            params![u, id],
+            "SELECT points FROM trips WHERE id=? AND (uid=? OR (? AND id IN (SELECT trip FROM shared_ski_routes)))",
+            params![id,u,ski],
             |r| r.get(0),
         )
         .optional()?;
@@ -210,7 +212,7 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
             c.execute("INSERT INTO ski_maps(token,sent) SELECT token,?1 FROM devices WHERE uid=?2 AND token=?3 ON CONFLICT(token) DO UPDATE SET sent=excluded.sent",params![info.to_string(),u,hash(arg(v,"token"))])?;
         }
         if let Some(id) = nearby_trip(&plan, x, y) {
-            if let Some(Value::Array(points)) = trip(c, u, id)? {
+            if let Some(Value::Array(points)) = trip(c, u, id, s == "ski")? {
                 let path: Vec<_> = points
                     .iter()
                     .map(|p| {
@@ -236,7 +238,7 @@ fn nearby_trip(plan: &Value, x: i64, y: i64) -> Option<i64> {
 fn manifest(c: &Connection, u: i64, plan: &Value, x: i64, y: i64, spots: &Value) -> Result<Value> {
     let title: Option<String> = c
         .query_row(
-            "SELECT title FROM trips WHERE uid=? AND id=?",
+            "SELECT title FROM trips WHERE (uid=? OR id IN (SELECT trip FROM shared_ski_routes)) AND id=?",
             params![u, nearby_trip(plan, x, y)],
             |r| r.get(0),
         )
@@ -298,7 +300,14 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                     Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?]))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            json!({"mountain":selected(c,u,"mountain")?,"run":selected(c,u,"run")?,"ski":selected(c,u,"ski")?,"trips":trips})
+            let shared = if sport(v) == "ski" {
+                c.prepare("SELECT t.id,t.title,t.uid=? FROM shared_ski_routes r JOIN trips t ON r.trip=t.id ORDER BY t.id DESC")?
+                    .query_map([u],|r| Ok(json!([r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?])))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            } else {
+                vec![]
+            };
+            json!({"shared":shared,"mountain":selected(c,u,"mountain")?,"run":selected(c,u,"run")?,"ski":selected(c,u,"ski")?,"trips":trips})
         }
         "map-size" => {
             let Some((x, y)) = bounds(v) else {
@@ -382,9 +391,10 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 return Ok(invalid());
             }
             let margin = if s == "ski" { (96 - side(v)) / 2 } else { 0 };
+            let tx = c.unchecked_transaction()?;
             let route = v["trip"].as_i64();
             if let Some(t) = route {
-                let Some(Value::Array(points)) = trip(c, u, t)? else {
+                let Some(Value::Array(points)) = trip(c, u, t, s == "ski")? else {
                     return Ok(invalid());
                 };
                 let Some((x, y)) = xy else {
@@ -400,11 +410,10 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
                 {
                     return Ok(fail(
                         400,
-                        "The entire GPX must fit inside the watch area. Choose a larger area or shorter segment.",
+                        "The entire route must fit inside the watch area. Choose a larger area or shorter segment.",
                     ));
                 }
             }
-            let tx = c.unchecked_transaction()?;
             if s == "ski" {
                 tx.execute(
                     "INSERT OR REPLACE INTO ski_sizes VALUES(?,?)",
@@ -451,7 +460,31 @@ pub fn browser(c: &Connection, u: i64, action: &str, v: &Value) -> Result<Respon
             if c.execute("INSERT INTO trips(uid,title,points) SELECT ?1,?2,?3 WHERE (SELECT count(*) FROM trips WHERE uid=?1)<100",params![u,title,v["points"].to_string()])?==0{return Ok(invalid())}
             json!({"id":c.last_insert_rowid()})
         }
-        "trip" => json!({"points":trip(c,u,id)?}),
+        "trip-share" if sport(v) == "ski" => {
+            let Some(share) = v["share"].as_bool() else {
+                return Ok(invalid());
+            };
+            let tx = c.unchecked_transaction()?;
+            if !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM trips WHERE id=? AND uid=?)",
+                params![id, u],
+                |r| r.get::<_, bool>(0),
+            )? {
+                return Ok(fail(403, "Only the route owner can change sharing."));
+            }
+            if share {
+                tx.execute("INSERT OR IGNORE INTO shared_ski_routes VALUES(?)", [id])?;
+            } else {
+                tx.execute("DELETE FROM shared_ski_routes WHERE trip=?", [id])?;
+                tx.execute(
+                    "UPDATE plans SET trip=NULL WHERE trip=? AND uid<>?",
+                    params![id, u],
+                )?;
+            }
+            tx.commit()?;
+            json!({"shared":share})
+        }
+        "trip" => json!({"points":trip(c,u,id,sport(v)=="ski")?}),
         "trip-remove" => {
             c.execute("DELETE FROM trips WHERE uid=? AND id=?", params![u, id])?;
             json!({})
@@ -648,6 +681,71 @@ mod tests {
         c.execute_batch(CLEANUP)?;
         assert_eq!(
             c.query_row("select count(*) from votes", [], |r| r.get::<_, i64>(0))?,
+            0
+        );
+        Ok(())
+    }
+    #[tokio::test]
+    async fn share_and_withdraw_ski_route() -> Result<()> {
+        async fn payload(r: Response) -> Result<Value> {
+            let bytes = axum::body::to_bytes(r.into_body(), 65536).await?;
+            Ok(serde_json::from_slice(&bytes)?)
+        }
+        let c = Connection::open_in_memory()?;
+        initialize(&c)?;
+        c.execute_batch("PRAGMA foreign_keys=ON;INSERT INTO users(name) VALUES ('a'),('b');")?;
+        let points = json!([[2200, 2200], [2300, 2370]]);
+        let add = json!({"title":"Summit","sport":"ski","points":points});
+        assert_eq!(browser(&c, 1, "trip-add", &add)?.status(), 200);
+        let plan = json!({"trip":1,"sport":"ski","x":8,"y":8});
+        let share = json!({"sport":"ski","id":1,"share":true});
+        assert!(trip(&c, 2, 1, true)?.is_none());
+        assert_eq!(browser(&c, 2, "trip-share", &share)?.status(), 403);
+        assert_eq!(browser(&c, 2, "plan", &plan)?.status(), 400);
+        assert_eq!(browser(&c, 1, "trip-share", &share)?.status(), 200);
+        assert_eq!(trip(&c, 2, 1, true)?, Some(points));
+        let ski = json!({"sport":"ski"});
+        assert_eq!(
+            payload(browser(&c, 2, "planner", &ski)?).await?["shared"],
+            json!([[1, "Summit", false]])
+        );
+        assert!(trip(&c, 2, 1, false)?.is_none());
+        assert_eq!(browser(&c, 2, "plan", &plan)?.status(), 200);
+        assert_eq!(browser(&c, 1, "plan", &plan)?.status(), 200);
+        assert_eq!(
+            payload(watch(&c, 2, &ski)?).await?["path"],
+            json!([[152, 152], [252, 322]])
+        );
+        assert_eq!(
+            manifest(&c, 2, &selected(&c, 2, "ski")?, 8, 8, &json!([]))?["route"],
+            "Summit"
+        );
+        assert_eq!(
+            browser(
+                &c,
+                1,
+                "trip-share",
+                &json!({"sport":"ski","id":1,"share":false})
+            )?
+            .status(),
+            200
+        );
+        assert!(selected(&c, 2, "ski")?["trip"].is_null());
+        assert!(payload(watch(&c, 2, &ski)?).await?["path"].is_null());
+        assert_eq!(
+            payload(browser(&c, 2, "planner", &ski)?).await?["shared"],
+            json!([])
+        );
+        assert_eq!(selected(&c, 1, "ski")?["trip"], 1);
+        assert!(trip(&c, 2, 1, true)?.is_none());
+        assert_eq!(browser(&c, 1, "trip-share", &share)?.status(), 200);
+        assert_eq!(
+            browser(&c, 1, "trip-remove", &json!({"id":1}))?.status(),
+            200
+        );
+        assert_eq!(
+            c.query_row("SELECT count(*) FROM shared_ski_routes", [], |r| r
+                .get::<_, usize>(0))?,
             0
         );
         Ok(())

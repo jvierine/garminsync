@@ -22,6 +22,14 @@ Each sport has a standalone landing page with a video captured in Garmin’s For
 
 Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and speed in km/h on the map. Skimo stays on the map during recording and shows the fastest recorded speed in the last five minutes of elapsed time as $v_{pk}$ in km/h. Paused time ages out older readings. Mountain Run shows current speed. The map shows a positive climb rate in mint and a negative descent rate in blue after at least five seconds of altitude readings. Pausing shows distance, total climb, descent and peak speed for the entire activity in km/h. The same totals remain visible after saving. In Mountain Run, BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use vertical swipes to zoom. In Mountain Run, tap below to change pages. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
 
+### Skimo routes and terrain
+
+Choose **Draw route**, name the route, then tap the map to add points. Drag points to adjust the path or use Undo. Distances follow straight segments between points. Select a saved route in the **Route library** to centre the watch area on it.
+
+Drawn routes and imported GPX tracks start private. **Share route** makes the name and path available to all signed-in Skimo users. Check the endpoints for private locations first. **Stop sharing** removes the route from other users’ saved plans. Previously downloaded copies can remain offline.
+
+For Norway and Svalbard, select **Norway · Varsom / Regobs**. Zoom in and toggle slope steepness and avalanche runout independently over the Kartverket topographic map. The browser requests the visible extent from [NVE](https://gis3.nve.no/arcgis/rest/services/wmts/Bratthet_med_utlop_2024/MapServer). These view options are separate from the watch terrain selection. See the [Varsom guide](https://www.varsom.no/snoskred/snoskredskolen/skredterreng/bratthet-og-utlopsomradekart/) for the model’s limitations.
+
 ### Skimo map sync
 
 Link Skimo once. Automatic updates are on by default. Open Skimo outdoors with Garmin Connect connected to the internet. The watch requests a map at the GPS fix and refreshes near the boundary while Skimo is open. Before a fix, the saved map opens at its centre without a position marker. Download before leaving coverage. A new download can replace local layers before all replacements arrive.
