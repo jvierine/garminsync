@@ -49,7 +49,13 @@ function skiControls() {
       arm("area");
     }
   };
-  $("side").onchange = () => choose(area);
+  $("side").onchange = () => {
+    if (tool === "area") {
+      choose(area, false);
+      box?.remove();
+      moveDraft();
+    } else choose(area);
+  };
   window.checkDelivery = watchReport;
   watchReport();
   setInterval(() => {

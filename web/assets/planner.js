@@ -53,13 +53,18 @@ function point(ll) {
   const p = map.project(ll.wrap(), 9);
   return [Math.floor(p.x * 256), Math.floor(p.y * 256)];
 }
-const square = (ll) =>
-  Object.fromEntries(
-    point(ll).map((v, i) => [
-      i ? "y" : "x",
-      Math.min(130976, Math.max(0, Math.floor(v / 2048) * 8 - 48)),
-    ]),
-  );
+function constrainArea(a) {
+  const margin = widthChoice() === 768 ? 336 : 0;
+  const clamp = (n) => Math.max(margin, Math.min(130976 - margin, n));
+  return { x: clamp(a.x), y: clamp(a.y) };
+}
+function square(ll) {
+  const [x, y] = point(ll);
+  return constrainArea({
+    x: Math.floor(x / 2048) * 8 - 48,
+    y: Math.floor(y / 2048) * 8 - 48,
+  });
+}
 const widthChoice = () => (sport === "ski" ? Number($("side").value) : 96);
 const extent = ({ x, y }, side = widthChoice()) => {
   const m = (96 - side) / 2;
@@ -69,11 +74,7 @@ const extent = ({ x, y }, side = widthChoice()) => {
   );
 };
 function choose(next, move = true) {
-  area = next;
-  if (area && widthChoice() === 768) {
-    for (const key of ["x", "y"])
-      area[key] = Math.max(336, Math.min(130640, area[key]));
-  }
+  area = next && constrainArea(next);
   if (sport === "ski") {
     $("follow").checked = !area;
     sizes();
@@ -100,8 +101,76 @@ function choose(next, move = true) {
   preview();
   estimateMap();
 }
+// Preview only. Fetch terrain and size once the user settles on an area.
+let draftBox, draftArea, pointer, useArea;
+function moveDraft() {
+  if (tool !== "area") return;
+  const ll = pointer ? map.containerPointToLatLng(pointer) : map.getCenter();
+  draftArea = square(ll);
+  const bounds = extent(draftArea);
+  const turns = Math.round((ll.lng - bounds.getCenter().lng) / 360);
+  if (turns) {
+    bounds.getSouthWest().lng += turns * 360;
+    bounds.getNorthEast().lng += turns * 360;
+  }
+  if (draftBox) draftBox.setBounds(bounds);
+  else
+    draftBox = L.rectangle(bounds, {
+      color: "#007767",
+      weight: 3,
+      fillOpacity: 0.14,
+      interactive: false,
+    }).addTo(map);
+}
+function pickArea(candidate) {
+  arm(null);
+  choose(candidate);
+}
+function setupPicker() {
+  useArea = L.control({ position: "bottomleft" });
+  useArea.onAdd = () => {
+    const button = L.DomUtil.create("button", "primary");
+    button.type = "button";
+    button.textContent = "Use this area";
+    L.DomEvent.disableClickPropagation(button);
+    button.onclick = () => pickArea(draftArea);
+    return button;
+  };
+  map.on("mousemove", (e) => {
+    if (
+      tool !== "area" ||
+      e.originalEvent?.sourceCapabilities?.firesTouchEvents
+    )
+      return;
+    pointer = e.containerPoint;
+    moveDraft();
+  });
+  map.on("move", moveDraft);
+  map.getContainer().addEventListener(
+    "touchstart",
+    () => {
+      pointer = null;
+    },
+    { passive: true },
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && tool) arm(null);
+  });
+}
 function arm(mode) {
+  if (tool === "area") {
+    draftBox?.remove();
+    draftBox = draftArea = pointer = null;
+    useArea.remove();
+    if (area) box.addTo(map);
+  }
   tool = mode;
+  $("savePlan").disabled = mode === "area";
+  if (mode === "area") {
+    box?.remove();
+    moveDraft();
+    if (navigator.maxTouchPoints) useArea.addTo(map);
+  }
   map.getContainer().style.cursor = mode ? "crosshair" : "";
   $("pick").textContent =
     mode === "area" ? "Cancel selection" : "Select watch area";
@@ -115,7 +184,9 @@ function arm(mode) {
   if (mode) {
     $("planState").textContent =
       mode === "area"
-        ? "Tap the map to select the centre of the watch area."
+        ? navigator.maxTouchPoints
+          ? "Pan the map, then tap Use this area."
+          : "Move the pointer to preview coverage. Click to select."
         : "Tap anywhere on the map, including outside the watch area.";
     $("map").scrollIntoView({ block: "center" });
   }
@@ -386,6 +457,7 @@ window.planInit = async () => {
     map.setView([64, 14], 5);
   }
   markers = L.layerGroup().addTo(map);
+  setupPicker();
   const config = await tripList();
   if (sport === "ski") {
     $("side").value = String(config.side || 96);
@@ -398,11 +470,8 @@ window.planInit = async () => {
   map.on("click", async (e) => {
     const prev = tool;
     if (!prev) return;
+    if (prev === "area") return pickArea(square(e.latlng));
     arm(null);
-    if (prev === "area") {
-      choose(square(e.latlng));
-      await reportList();
-    }
     if (prev === "spot") {
       const [x, y] = point(e.latlng),
         kind = Number($("kind").value);
