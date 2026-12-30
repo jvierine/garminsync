@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tile Run · Connect IQ simulator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1480px;
+      padding: 24px;
+      background: #f2f6f4;
+      color: #142b28;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 40px);
+      letter-spacing: -0.04em;
+    }
+    h2 {
+      font-size: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    small {
+      font: 600 14px monospace;
+    }
+    p,
+    summary {
+      color: #50645f;
+    }
+    .ok {
+      color: #007055;
+    }
+    .fail {
+      color: #ac3928;
+      overflow-wrap: anywhere;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      background: #f2f6f4;
+      padding: 15px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      font: inherit;
+      font-weight: 600;
+      border-radius: 30px;
+      background: white;
+      border: 1px solid #c3d9d3;
+      padding: 8px 15px;
+      color: inherit;
+    }
+    button[aria-pressed="true"] {
+      background: #075d50;
+      color: white;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+      gap: 15px;
+    }
+    article {
+      background: white;
+      padding: 18px;
+      border: 1px solid #d0dfdb;
+      border-radius: 16px;
+      min-width: 0;
+    }
+    img {
+      width: 100%;
+      margin: 12px 0;
+      border-radius: 50%;
+    }
+    summary,
+    button {
+      cursor: pointer;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+  </style>
+  <h1>Tile Run · @score</h1>
+  <p>
+    Garmin Connect IQ simulator · Synthetic GPS and roads · Simulated sync
+    response
+  </p>
+  <nav aria-label="Watch screen">@buttons</nav>
+  <main>@cards</main>
+  <script>
+    for (const button of document.querySelectorAll("button"))
+      button.onclick = () => {
+        for (const el of document.querySelectorAll("button"))
+          el.setAttribute("aria-pressed", String(button === el));
+        for (const img of document.images)
+          img.hidden = img.dataset.phase !== button.dataset.stage;
+      };
+  </script>
+</html>

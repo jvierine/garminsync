@@ -128,7 +128,7 @@ def configure(state, config, args):
             raise ValueError("Supply a Squadrats KML file first")
         minis, big = snapshot(config["kml"])
         config.setdefault("kml_timestamp", Path(config["kml"]).stat().st_mtime)
-        print(len(big), "Squadrats,", len(minis), "Squadratinhos in snapshot")
+        print("Snapshot · Tiles", len(big), "· Tileinhos", len(minis))
         print(
             "Snapshot time",
             datetime.fromtimestamp(config["kml_timestamp"], UTC),

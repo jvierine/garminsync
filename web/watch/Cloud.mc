@@ -533,7 +533,11 @@ class CloudMap extends RunMap {
                     dc.setColor(0x102433,0x102433);
                     dc.fillRectangle(0,0,dc.getWidth(),82*dc.getHeight()/390);
                     label(dc,24,G.FONT_XTINY,pinned ? "Saved area" : "GPS area",0x96d9ff);
-                    label(dc,57,G.FONT_XTINY,gridBig+" large / "+gridMini+" mini",0x60f6d1);
+                    var totals=gridBig+(gridBig==1 ? " Tile / " : " Tiles / ")+gridMini+(gridMini==1 ? " Tileinho" : " Tileinhos");
+                    if (dc.getTextWidthInPixels(totals,G.FONT_XTINY)>dc.getWidth()*60/100) {
+                        totals=gridBig+" / "+gridMini;
+                    }
+                    label(dc,57,G.FONT_XTINY,totals,0x60f6d1);
                 }
                 dc.setColor(0x061116,0x061116);
                 dc.fillRectangle(0,347*dc.getHeight()/390,dc.getWidth(),dc.getHeight());

@@ -130,9 +130,9 @@ def index(root, state, backup=None, *, after=None, recent=None):
     db.close()
     print(
         len(cells),
-        "small tiles,",
+        "Tileinhos,",
         len({(x // 8, y // 8) for x, y in cells}),
-        "large tiles,",
+        "Tiles,",
         errors,
         "unreadable files",
         flush=True,

@@ -1,6 +1,6 @@
 Tile Run
 
-Explore new streets as you run. Follow the yellow square to a missing mini tile or switch to larger red tiles. See distance, nearby roads and paths, your direction of travel and the tiles you collected.
+Explore new streets as you run. Follow the yellow square to a missing Tileinho or switch to larger red Tiles. See distance, nearby roads and paths, your direction of travel and the tiles you collected.
 
 Open Tile Run on your watch with Garmin Connect running on your paired phone. Visit https://pikos.org/tilerun/ on the phone, sign in and enter the code shown on the watch. A free Pikos account is required for sync. No desktop software is needed after installation.
 

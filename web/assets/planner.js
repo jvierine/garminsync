@@ -95,7 +95,7 @@ function choose(next, move = true) {
       ? "Dashed outline · " +
         mapWidth(area, widthChoice()) +
         " wide. Save to update the watch."
-      : "Dashed outline · 96 × 96 minis. Save to replace this mode’s previous watch area."
+      : "Dashed outline · 96 × 96 Tileinhos. Save to replace this mode’s previous watch area."
     : "Auto GPS · The watch requests nearby roads and paths when connected. Tap Select watch area to prepare a fixed region.";
   preview();
   estimateMap();

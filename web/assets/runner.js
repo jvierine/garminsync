@@ -139,7 +139,10 @@ if (sport === "run") {
           matched && w.big === w.expectedBig && w.mini === w.expectedMini;
         const ready = current && w.roads === "cached";
         const counts = (a, b) =>
-          a.toLocaleString() + " large · " + b.toLocaleString() + " minis";
+          a.toLocaleString() +
+          (a === 1 ? " Tile · " : " Tiles · ") +
+          b.toLocaleString() +
+          (b === 1 ? " Tileinho" : " Tileinhos");
         line(
           w.model.toUpperCase(),
           !w.received

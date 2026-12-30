@@ -314,7 +314,7 @@ function draw() {
         : 8
       : Number($("scale").value);
   $("legend").textContent =
-    (step === 1 ? "Minis" : "Large tiles") +
+    (step === 1 ? "Tileinhos" : "Tiles") +
     " · Teal shows visited cells. Clear cells are unexplored. Zoom in to see boundaries.";
   grid.redraw();
 }

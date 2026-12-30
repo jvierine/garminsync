@@ -104,9 +104,11 @@ for data outside the index. There is no direct Connect login or cloud polling.
 
 ## Optional Tile Run app for Forerunner 165
 
-| Squadratinhos (yellow) | Squadrats (red) |
+For the connected version, see the [Connect IQ simulator tests and interactive mode](web/README.md#tile-run-simulator-tests).
+
+| Tileinhos (yellow) | Tiles (red) |
 |:---:|:---:|
-| ![Running with the nearest missing Squadratinho outlined in yellow](docs/squadratinhos.png) | ![Running with missing Squadrats outlined in red](docs/squadrats.png) |
+| ![Running with the nearest missing Tileinho outlined in yellow](docs/squadratinhos.png) | ![Running with missing Tiles outlined in red](docs/squadrats.png) |
 
 Tile Run records a GPS run on the watch. The map is north up. Kilometres are
 above the map. The blue dot is your position and the white arrow shows the
@@ -118,24 +120,24 @@ three seconds and eight metres of displacement. The heading resets after a GPS g
   means recording is active. Orange PAUSED means recording is stopped temporarily.
 - Press START after GPS lock to run. START pauses or resumes.
   While recording, press BACK (bottom right) to alternate between framing
-  your location with the nearest missing Squadrat or Squadratinho.
+  your location with the nearest missing Tile or Tileinho.
   When paused, BACK saves and shows distance and both new tile counts.
   Press BACK or START to exit the summary.
-- A new Squadratinho triggers one vibration and a message tone. A new Squadrat
+- On the Forerunner 165, a new Tileinho triggers one vibration and a message tone. A new Tile
   triggers two pulses and a success tone. When you collect both at once,
-  both counters advance and only the Squadrat alert plays. Revisiting a tile
+  both counters advance and only the Tile alert plays. Revisiting a tile
   during the same run is silent.
-- Red outlines show missing Squadrats. Auto zoom fits you and the nearest
-  missing Squadrat, marked with a heavier outline. UP and DOWN zoom manually
+- Red outlines show missing Tiles. Auto zoom fits you and the nearest
+  missing Tile, marked with a heavier outline. UP and DOWN zoom manually
   around you. BACK restores auto zoom and switches targets during a run. Hold UP for the map legend.
-- A yellow square marks the nearest missing Squadratinho. Mini gives straight-line
+- A yellow square marks the nearest missing Tileinho. Tileinho gives straight-line
   distance in metres to a point at least 5 m inside every edge, rounded up.
   Both tile sizes use this margin independently for live counts and alerts.
   A corner approach must clear both edges. The margin reduces false positives
   from GPS drift but cannot guarantee credit on Squadrats.com. Distance does not account
   for terrain, private land, fences or waterways. Yellow dots mark missing
-  Squadratinhos in the vector overview. Green dots mark new hits. Counters are new
-  Squadrats / new Squadratinhos in this recording.
+  Tileinhos in the vector overview. Green dots mark new hits. Counters are new
+  Tiles / new Tileinhos in this recording.
 - The plugin selects the ten latest distinct GPS tracks and skips tracks
   already covered. Each area is centred on a track's bounds or, for routes
   wider than one area, its final GPS point.

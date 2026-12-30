@@ -208,9 +208,9 @@ def build(state, root, config):
         "Tile history",
         mode(config),
         len(parents),
-        "Squadrats,",
+        "Tiles,",
         len(cells),
-        "Squadratinhos",
+        "Tileinhos",
     )
     areas, center = centers(state, config.get("center"))
     pack = config.get("mbtiles")

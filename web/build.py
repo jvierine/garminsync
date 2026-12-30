@@ -79,7 +79,7 @@ def build(job, *, key, simulator=None, project=None):
     title, binary, entry, kind, uuid = PRODUCTS[product]
     if simulator:
         # Keep scripted sensor inputs, mock storage and binaries isolated.
-        assert product in ("run", "ski", "mountain") and model == "fr165"
+        assert product in ("run", "ski", "mountain") and model in MODELS
         uuid = "cafecafe" + uuid[8:]
     width = MODELS[model]
     touch = not model.startswith("fr")
@@ -150,7 +150,12 @@ def build(job, *, key, simulator=None, project=None):
         src.mkdir()
         cloud = (HERE / "watch/Cloud.mc").read_text()
         profile = Path.home() / ".Garmin/ConnectIQ/Devices" / model / "simulator.json"
-        capacity = json.loads(profile.read_text())["appStorageCapacity"]
+        device = json.loads(profile.read_text())
+        display = device["display"]
+        bounds = display["location"]
+        if display["shape"] != "round" or bounds["width"] != width or bounds["height"] != width:
+            raise ValueError(f"{model}: unexpected simulator display geometry")
+        capacity = device["appStorageCapacity"]
         cloud = cloud.replace("PROFILE_LIMIT", str(capacity)).replace(
             "PROFILE_NAME", model
         )
@@ -176,29 +181,6 @@ def build(job, *, key, simulator=None, project=None):
             "var saved=false", 'var phase="Connecting"; var saved=false'
         )
         cloud = cloud.replace('phase="Connecting",', "")
-        base = base.replace("195,cy,", f"{width // 2},cy*{width}/390,").replace(
-            "=195-", f"={width // 2}-"
-        )
-        top = 82 * width // 390
-        bottom = 319 * width // 390
-        for old, new in [
-            ("390,237", f"{width},{bottom - top}"),
-            ("0,82,", f"0,{top},"),
-            ("390,82", f"{width},{top}"),
-            (">390", f">{width}"),
-            (">=390", f">={width}"),
-            (">319", f">{bottom}"),
-            (">=319", f">={bottom}"),
-            ("<70", f"<{top - 12}"),
-            ("<=70", f"<={top - 12}"),
-            (":width=>454", f":width=>{width + 64}"),
-            ("left<454", f"left<{width + 64}"),
-            ("313", str(bottom - top + 76)),
-            ("oy-38", f"oy-{top - 44}"),
-            ("cacheY-38", f"cacheY-{top - 44}"),
-            ("cacheY+38", f"cacheY+{top - 44}"),
-        ]:
-            base = base.replace(old, new)
         if kind != "watch-app":
             (src / "Touch.mc").unlink(missing_ok=True)
             component = "Face.mc" if kind == "watchface" else "Vertical.mc"
@@ -300,7 +282,9 @@ def compile_app(tmp, key, output, *flags):
             ],
             cwd=tmp,
             env=dict(
-                os.environ, PATH=str(STATE / "jre/bin") + ":" + os.environ["PATH"]
+                os.environ,
+                PATH=str(STATE / "jre/bin") + ":" + os.environ["PATH"],
+                JAVA_TOOL_OPTIONS=os.environ.get("JAVA_TOOL_OPTIONS", "") + " -Djava.awt.headless=true",
             ),
             pass_fds=(fd,),
             check=True,

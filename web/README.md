@@ -14,7 +14,7 @@ Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create
 
 [Watch faces and data fields](https://pikos.org/garmin) has downloads for 12 variants of Forerunner, Venu and vívoactive watches. Select the exact model. Pikos Time has 12 and 24 hour builds. Vertical Rate has 10 and 30 second smoothing presets. Install only one preset per component. All builds are USB sideloads.
 
-* [Tile Run](https://pikos.org/tilerun/) shows missing large tiles and minis.
+* [Tile Run](https://pikos.org/tilerun/) shows missing Tiles and Tileinhos.
 * [Skimo](https://pikos.org/skimo) records alpine skiing with the backcountry subtype.
 * [Mountain Run](https://pikos.org/mountainrun) records trail running.
 
@@ -56,7 +56,7 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 
 The folder picker supports Garmin ACTIVITY files and extracted Strava activity folders, including .fit.gz and .gpx.gz. The browser decompresses each file before upload. Garmin Connect Mobile transports watch requests. Cloud history via the Garmin Activity API requires onboarding and is not active.
 
-Tile Run uses the watch GPS by default. The active 96 × 96 mini and 12 × 12 large grid uses 1,170 bytes. The worldwide cache groups visited tiles by parent into 12-byte records (address with separate large flag plus eight mini masks). The transport wraps packed bytes in base64. The watch stages up to 128 pages of 336 records in a second bank and switches only after completion. Coverage is append-only, so a change in count invalidates a snapshot. Roads are regional. See [KML screenshots](https://pikos.org/tilerun/#kml).
+Tile Run uses the watch GPS by default. The active 96 × 96 Tileinho and 12 × 12 Tile grid uses 1,170 bytes. The worldwide cache groups visited tiles by parent into 12-byte records (address with separate large flag plus eight mini masks). The transport wraps packed bytes in base64. The watch stages up to 128 pages of 336 records in a second bank and switches only after completion. Coverage is append-only, so a change in count invalidates a snapshot. Roads are regional. See [KML screenshots](https://pikos.org/tilerun/#kml).
 
 ### Strava
 
@@ -88,6 +88,23 @@ Create a hosted [Stripe payment link](https://docs.stripe.com/payment-links/crea
 Open the updated watch app with Garmin Connect connected, then refresh the sport page. Manage watches shows the latest report for each linked installation. Legacy links have no sport or storage details until updated.
 
 The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve and 16 bytes per pending cell from the model simulator’s appStorageCapacity. It is an app budget. The Connect IQ storage API does not expose exact free disk space. Free RAM is sampled separately. A failed storage write or an incomplete map takes precedence over the estimate. A cached map indicates that pages were saved, with no guarantee of underlying geographic coverage.
+
+## Tile Run simulator tests
+
+Use the Linux Connect IQ SDK, device profiles and matching simulator fonts installed for the build. The automated run also needs Xvfb and Pillow with XCB support. Close any existing Garmin simulator before a batch run. From the repository root, the following commands run all supported watches, a selection, or a single interactive session.
+
+```sh
+python="$HOME/.local/share/garminsync/tiles/py/bin/python"
+"$python" web/run_rig.py
+"$python" web/run_rig.py fr265s fr165 fr265 fr965 venu3 vivoactive5
+"$python" web/run_rig.py --manual fr165
+```
+
+Open `web/target/run-rig/index.html` after a batch. Switch between the seven screens to compare models and expand each log for checks and free memory in bytes. The report embeds all screenshots. Pass `--out DIRECTORY` to keep separate runs. A failed check, missing screenshot, simulator crash or timeout returns a nonzero exit status.
+
+Manual mode starts a visible simulator with a sample map. Wait for Ready. Press START or tap the upper half to record and move along the sample track. Switch between Tiles and Tileinhos with BACK or a lower tap. Use UP and DOWN or swipe to zoom. Pause with START or an upper tap, then save with BACK or a hold. The manual fixture leaves the activity queued.
+
+The automated fixture runs on a private X display. It drives the actual watch delegates, recording session, map renderer and storage with synthetic GPS, roads, history and activity distance. It tests both target modes, the 5 m margin, duplicate visits, direction, zoom, pause, resume, save, queue persistence and a simulated upload acknowledgement. Forerunner profiles also check that touch is ignored. The test binaries use a separate application ID and disable network requests. Physical feedback, GPS accuracy and phone connectivity need hardware verification. On vívoactive 5 and 6, Tile Run vibrates without calling the unsupported tone API.
 
 ### Simulator captures
 
