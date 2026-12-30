@@ -566,6 +566,7 @@ async function providerSetup() {
   if (!callback.has("state")) return;
   const args = Object.fromEntries(callback);
   callback.delete("state");
+  window.runImport?.();
   $("stravaPanel").scrollIntoView();
   $("stravaReport").textContent = "Connecting to Strava…";
   try {

@@ -1,5 +1,5 @@
 <article id="stravaPanel">
-  <strong>Strava</strong>
+  <h3>Strava</h3>
   <button hidden id="strava">Connect with Strava</button>
   <button hidden id="stravaStop">Disconnect Strava</button>
   <p id="cloudInfo">
@@ -9,12 +9,7 @@
   <p id="stravaReport" role="status"></p>
 </article>
 <article>
-  <small>HISTORY</small>
-  <h3>Import coverage</h3>
-  <p>
-    Use a Squadrats KML export or GPS activities from Garmin or Strava. Imports
-    merge with your map. Repeat visits count once.
-  </p>
+  <h3>From files</h3>
   <label class="button"
     >Choose KML, GPX or FIT<input
       hidden
@@ -38,3 +33,46 @@
   </p>
   <p id="report" role="status"></p>
 </article>
+<nav id="runNav" aria-label="Tile Run">
+  <a href="#overview">Map</a>
+  <a href="#import">Import</a>
+  <a href="#scores">High scores</a>
+  <a href="#setup">Setup</a>
+  <a href="#settings">Account</a>
+</nav>
+<section id="importPage" class="runPage" hidden>
+  <h2>Import history</h2>
+  <p>Combine your activities and previous coverage. Each cell counts once.</p>
+</section>
+<section id="scoresPage" class="runPage" hidden>
+  <h2>High scores</h2>
+  <p>All-time unique visits, including imports. Ties share a rank.</p>
+  <p id="scoreVisibility"></p>
+  <div role="status" id="scoreStatus"></div>
+  <div id="boards"></div>
+</section>
+<section id="accountPage" class="runPage" hidden>
+  <h2>Account</h2>
+  <article>
+    <h3>High scores</h3>
+    <form id="scoreForm">
+      <label
+        >Display name<input
+          id="scoreName"
+          required
+          maxlength="30"
+          autocomplete="off"
+      /></label>
+      <label class="visibility"
+        ><input type="checkbox" id="listed" />Show me in high scores</label
+      >
+      <p>
+        Other signed-in runners can see this name and your totals. Your sign-in
+        and map stay private.
+      </p>
+      <button class="primary">Save changes</button>
+      <span id="savedProfile" role="status"></span>
+    </form>
+  </article>
+  <article id="loginCard"><h3>Sign-in</h3></article>
+</section>

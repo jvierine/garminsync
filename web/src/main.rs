@@ -1,5 +1,6 @@
 mod google;
 mod planner;
+mod scores;
 mod strava;
 mod world;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
@@ -359,6 +360,8 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         return Ok(fail(401, "Sign in first"));
     };
     let result = match action {
+        "scores" => scores::lists(&c, u)?,
+        "profile" => return scores::save(&c, u, &v),
         "strava-start" | "strava-import" | "strava-disconnect" => {
             return strava::handle(&mut c, u, &t, action, &v)
         }
@@ -429,7 +432,7 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                 [u],
                 |r| r.get(0),
             )?;
-            json!({"name":name,"devices":devices,"cells":cells,"google":google,"strava":strava::enabled(),"stravaLink":strava::status(&c,u)?})
+            json!({"profile":scores::profile(&c,u)?,"name":name,"devices":devices,"cells":cells,"google":google,"strava":strava::enabled(),"stravaLink":strava::status(&c,u)?})
         }
         _ if import => {
             let Ok(keys) = worker(action, &data) else {
@@ -601,6 +604,7 @@ fn initialize(c: &Connection) -> Result<()> {
 
     c.execute_batch("CREATE INDEX IF NOT EXISTS cell_world ON cells(uid,(y/8)*16384+x/8)")?;
     c.execute_batch(google::SCHEMA)?;
+    c.execute_batch(scores::SCHEMA)?;
     c.execute_batch(planner::SCHEMA)?;
     // Older clients promised a 30-day lifetime when publishing.
     if !c

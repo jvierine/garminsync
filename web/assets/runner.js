@@ -1,3 +1,4 @@
+"use strict";
 // Keep the shared alpine controls out of the running dashboard.
 if (sport === "run") {
   const dashboard = $("dashboard"),
@@ -16,37 +17,12 @@ if (sport === "run") {
     $("download"),
   );
   guide.id = "guide";
-  const openGuide = () => {
-    if (location.hash === "#kml") {
-      $("kml").open = true;
-      $("kml").scrollIntoView();
-      return;
-    }
-    if (
-      ["#phone", "#connect", "#download", "#guide", "#usb"].includes(
-        location.hash,
-      )
-    ) {
-      guide.open = true;
-      document.querySelector(location.hash).scrollIntoView();
-    }
-  };
-  window.addEventListener("hashchange", openGuide);
-  openGuide();
   document.querySelector(".hero .primary").href = "#download";
-  $("see").textContent = "Setup";
-  $("see").onclick = () => {
-    guide.open = true;
-    guide.scrollIntoView();
-  };
-  const profile = dashboard.firstElementChild;
-  $("privacy").querySelector("summary").after(profile);
-  profile.querySelector("h2").remove();
   const totals = dashboard.querySelector(".stats");
   totals.prepend(document.createElement("strong"));
   totals.firstChild.textContent = "Your coverage";
   totals.append($("refresh"));
-  fold("Import KML, GPX or FIT", $("files").closest("article"));
+
   const desk = document.createElement("div");
   desk.className = "runDesk";
   const left = document.createElement("div"),
@@ -71,14 +47,196 @@ if (sport === "run") {
     $("mapHelpContours"),
   );
   desk.append(left, right);
-  dashboard.prepend(totals, desk);
+  const nav = $("runNav"),
+    imports = $("importPage"),
+    scores = $("scoresPage"),
+    settings = $("accountPage");
+  const overview = document.createElement("div");
+  const pages = { overview, import: imports, scores, settings, setup: guide };
+  overview.append(totals, desk, $("layerStatus"));
+  dashboard.prepend(overview);
+  const login = dashboard.querySelector(":scope > .row");
+  login.querySelector("h2").remove();
+  $("loginCard").append(login);
+  imports.append($("stravaPanel"), $("files").closest("article"));
+  $("privacy")
+    .querySelector("summary")
+    .after(
+      Object.assign(document.createElement("p"), {
+        textContent:
+          "High scores show your display name and all-time totals to signed-in runners by default. Change your name or opt out under Account.",
+      }),
+    );
+  const setupLinks = ["phone", "connect", "download", "guide", "usb"];
+  let active,
+    version = 0;
+  function route() {
+    const hash = location.hash.slice(1);
+    const help = setupLinks.includes(hash);
+    if (hash === "kml" || hash === "privacy") $(hash).open = true;
+    if (help) guide.open = true;
+    if (user && nav.parentElement !== dashboard) {
+      const page = help
+        ? "setup"
+        : hash === "kml"
+          ? "import"
+          : hash === "privacy"
+            ? "settings"
+            : Object.hasOwn(pages, hash)
+              ? hash
+              : "overview";
+      if (tool && page !== "overview") arm(null);
+      for (const [id, node] of Object.entries(pages)) node.hidden = id !== page;
+      for (const link of nav.children) {
+        if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      }
+      if (page === "setup") guide.open = true;
+      if (page === "scores") loadScores();
+      else version++;
+      if (page === "overview") {
+        map.invalidateSize({ pan: false });
+        if (active && active !== page) delivery();
+      }
+      if (active !== page) window.scrollTo(0, 0);
+      active = page;
+    }
+    if (help || hash === "kml" || hash === "privacy") $(hash)?.scrollIntoView();
+  }
+  window.addEventListener("hashchange", route);
+  route();
+  window.runRefresh = () => {
+    $("see").hidden = true;
+    if (nav.parentElement === dashboard) {
+      const watchShortcut = document.createElement("button");
+      watchShortcut.id = "watchShortcut";
+      watchShortcut.textContent = "Your watch";
+      watchShortcut.onclick = () => {
+        show("overview");
+        right.scrollIntoView({ block: "start" });
+      };
+      document.querySelector("header").append(watchShortcut, nav);
+      $("loginCard").append($("account"));
+      settings.append($("privacy"));
+      $("privacy").querySelector("summary").textContent =
+        "Privacy and account deletion";
+      imports.append($("kml"));
+      overview.append($("mapGuide"));
+      guide.classList.add("signedGuide");
+      fillProfile();
+    }
+    $("big").nextSibling.textContent =
+      $("big").textContent === "1" ? " Tile" : " Tiles";
+    $("mini").nextSibling.textContent =
+      $("mini").textContent === "1" ? " Tileinho" : " Tileinhos";
+    route();
+  };
+  function show(page) {
+    history.replaceState(null, "", "#" + page);
+    route();
+  }
+  window.runMap = () => show("overview");
+  window.runImport = () => show("import");
+
+  function fillProfile() {
+    $("scoreName").value = user.profile.name;
+    $("listed").checked = user.profile.listed;
+  }
+  const form = $("scoreForm");
+  form.oninput = () => ($("savedProfile").textContent = "");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const message = $("savedProfile");
+    message.textContent = "Saving…";
+    for (const el of form.elements) el.disabled = true;
+    try {
+      user.profile = await api("profile", {
+        name: $("scoreName").value,
+        listed: $("listed").checked,
+      });
+      fillProfile();
+      message.textContent = user.profile.listed
+        ? "Saved"
+        : "Saved. You’re hidden from both lists.";
+      if (active === "scores") loadScores();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      for (const el of form.elements) el.disabled = false;
+    }
+  };
+
+  function board(title, entries) {
+    const card = document.createElement("article");
+    card.append(
+      Object.assign(document.createElement("h3"), { textContent: title }),
+    );
+    if (!entries.length) {
+      card.append("No visits yet.");
+      return card;
+    }
+    const table = document.createElement("table");
+    table.setAttribute("aria-label", title);
+    const header = table.createTHead().insertRow();
+    for (const label of ["Rank", "Runner", title]) {
+      const th = document.createElement("th");
+      th.textContent = label;
+      header.append(th);
+    }
+    const body = table.createTBody();
+    for (const entry of entries) {
+      const row = body.insertRow();
+      row.insertCell().textContent = entry.rank.toLocaleString();
+      row.insertCell().textContent = entry.name;
+      row.insertCell().textContent = entry.points.toLocaleString();
+      if (entry.me) {
+        row.className = "mine";
+        row.cells[1].append(
+          Object.assign(document.createElement("small"), {
+            textContent: "You",
+          }),
+        );
+      }
+    }
+    card.append(table);
+    return card;
+  }
+  async function loadScores() {
+    const seq = ++version;
+    const visibility = $("scoreVisibility"),
+      status = $("scoreStatus"),
+      boards = $("boards");
+    visibility.replaceChildren(
+      user.profile.listed
+        ? "Your display name is " + user.profile.name + ". "
+        : "You’re hidden from both lists. ",
+      Object.assign(document.createElement("a"), {
+        href: "#settings",
+        textContent: "Edit in Account",
+      }),
+    );
+    boards.replaceChildren();
+    status.textContent = "Loading scores…";
+    try {
+      const result = await api("scores");
+      if (seq !== version) return;
+      status.textContent = "";
+      boards.append(
+        board("Tiles", result.tiles),
+        board("Tileinhos", result.minis),
+      );
+    } catch (error) {
+      if (seq === version) status.textContent = error.message;
+    }
+  }
+
   $("pick").textContent = "Pick on map";
   $("refresh").textContent = "Refresh";
   $("scale").options[0].textContent = "Auto grid";
   let serial = 0,
     shown = null;
   async function delivery() {
-    if (!user || document.hidden) return;
+    if (!user || document.hidden || overview.hidden) return;
     const seq = ++serial;
     try {
       const { watches, total } = await api("delivery");

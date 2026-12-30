@@ -118,6 +118,7 @@ function openLink() {
     auth(false);
     return;
   }
+  window.runMap?.();
   $("linkPanel").hidden = false;
   $("linkPanel").scrollIntoView({ block: "start" });
   $("pair").elements.code.focus({ preventScroll: true });
@@ -405,6 +406,7 @@ async function refresh(recenter = false) {
     fit();
   } else if (recenter) fit();
   draw();
+  window.runRefresh?.();
   await window.planInit();
 }
 $("refresh").onclick = () => refresh(true);

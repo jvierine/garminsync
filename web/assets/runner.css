@@ -1,0 +1,193 @@
+#runNav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 14px;
+  padding: 4px;
+  background: #e5ede7;
+}
+#runNav a {
+  padding: 10px 16px;
+  text-decoration: none;
+  font-weight: 650;
+  color: #38574f;
+  border-radius: 10px;
+  font-size: 0.94rem;
+}
+#runNav a:hover {
+  background: #fff;
+}
+#runNav a[aria-current] {
+  color: var(--lime);
+  background: var(--ink);
+}
+.tilerun #dashboard {
+  margin-top: 18px;
+}
+.runPage {
+  max-width: 720px;
+  margin: auto;
+}
+.runPage h2 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.04em;
+}
+.runPage h3 {
+  margin: 0 0 14px;
+  font-size: 1.24rem;
+}
+.runPage article {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.runPage p {
+  margin: 6px 0 16px;
+}
+.runPage p:empty {
+  display: none;
+}
+#scoresPage {
+  max-width: 960px;
+}
+#boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+#boards article {
+  margin: 4px 0 16px;
+}
+#boards table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#boards :is(th, td) {
+  text-align: left;
+  padding: 11px 8px;
+  border-bottom: 1px solid #e2ebe6;
+}
+#boards th {
+  font-size: 0.85rem;
+  color: #45645d;
+}
+#boards tr > :first-child {
+  width: 3em;
+  white-space: nowrap;
+  text-align: center;
+  color: #08775d;
+  font-weight: 700;
+}
+#boards tr > :last-child {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#boards .mine {
+  background: #e0f6ee;
+}
+#boards small {
+  margin-left: 6px;
+  color: #00654c;
+  letter-spacing: 0;
+}
+#scoreForm label {
+  font-weight: 650;
+}
+#scoreName {
+  max-width: 26rem;
+}
+#scoreForm .visibility {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+#listed {
+  width: 21px;
+  height: 21px;
+  accent-color: #08775d;
+  cursor: pointer;
+  margin: 0;
+}
+#savedProfile {
+  display: block;
+  margin-top: 10px;
+}
+#savedProfile:empty {
+  display: none;
+}
+#loginCard > .row {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+#who {
+  letter-spacing: 0;
+  font: inherit;
+}
+#accountPage #remove {
+  color: #a03216;
+}
+#files,
+#folder {
+  display: none;
+}
+#importPage .button {
+  margin-bottom: 8px;
+}
+.tilerun #guide.signedGuide {
+  border: 0;
+  padding: 0;
+}
+.signedGuide > summary {
+  display: none;
+}
+@media (max-width: 850px) {
+  .tilerun header:has(#runNav) {
+    height: auto;
+    padding-top: 16px;
+    gap: 12px;
+  }
+  #runNav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  #runNav a {
+    padding: 11px 3px;
+    font-size: clamp(0.75rem, 3.5vw, 0.95rem);
+    text-align: center;
+    flex: auto;
+  }
+  #boards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .runPage article {
+    padding: 16px;
+  }
+  .runPage h2 {
+    font-size: 1.65rem;
+  }
+  .watchSide {
+    grid-row: auto;
+  }
+  .runDesk .tools {
+    margin-top: 4px;
+  }
+}
+
+#watchShortcut {
+  display: none;
+}
+@media (max-width: 850px) {
+  #watchShortcut {
+    display: block;
+    padding: 8px 12px;
+  }
+  .tilerun header:has(#runNav) .pill {
+    display: none;
+  }
+}

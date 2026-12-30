@@ -32,6 +32,11 @@ try:
         call(s, "register", auth)
         call(s, "logout", {})
         call(s, "login", auth)
+    call(requests, "scores", {}, 401)
+    call(requests, "profile", {}, 401)
+    public = dict(name="Runner " + secrets.token_hex(6), listed=True)
+    assert call(a, "me", {})["profile"]["name"].startswith("Runner ")
+    assert call(a, "profile", public) == public
     grant = call(requests, "device", {"op": "pair"})
 
     def watch(op, **kw):
@@ -54,6 +59,17 @@ try:
          report=dict(report, left=10485760)), 400)
     for _ in range(2):
         assert watch("push", keys=["p65536/65536", "65537/65537"])["status"] == "saved"
+    for viewer in (a, b):
+        scores = call(viewer, "scores", {})
+        for key in ("tiles", "minis"):
+            rows = [r for r in scores[key] if r["name"] == public["name"]]
+            assert len(rows) == 1 and rows[0]["points"] == 1
+            assert rows[0]["me"] == (viewer is a)
+            assert set(rows[0]) == {"name", "rank", "me", "points"}
+    call(a, "profile", dict(public, listed=False))
+    assert not call(a, "me", {})["profile"]["listed"]
+    assert public["name"] not in str(call(b, "scores", {}))
+    print("High scores, visibility and names verified")
     grid = watch("pull", x=65536, y=65536)
     assert grid["bigCount"] == grid["miniCount"] == 1
     def delivery():
