@@ -40,7 +40,7 @@ def activity(p):
     return True
 
 
-def decode(p, *, first_fix=False):
+def decode(p, *, first_fix=False, trace=None):
     try:
         if not activity(p):
             return None
@@ -69,6 +69,8 @@ def decode(p, *, first_fix=False):
                     continue
                 x, y = grid(lat, lon)
                 cells.add(int(x) * N + int(y))
+                if trace is not None:
+                    trace.extend((round(lat*1e5),round(lon*1e5)))
                 t = r.get_value(253, fallback=None, raw_value=True)
                 if t is not None and (not first_fix or last is None):
                     last = (t, lat, lon)

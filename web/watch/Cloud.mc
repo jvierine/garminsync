@@ -150,6 +150,30 @@ class CloudMap extends RunMap {
             }
         }
     }
+    // Bounded replay trace in E5 degrees. Thin older samples in place on
+    // long runs, keeping the same sampling interval for subsequent fixes.
+    var trace=[],stride=5,lastSample=null,tailLat=null,tailLon=null;
+    function sampleRun(ll,now) {
+        tailLat=(ll[0]*100000.0d).toNumber();
+        tailLon=(ll[1]*100000.0d).toNumber();
+        if (lastSample!=null && now-lastSample<stride*1000) {return;}
+        if (trace.size()>=480) {
+            var half=[];
+            for (var k=0;k<trace.size();k+=4) {half.add(trace[k]);half.add(trace[k+1]);}
+            trace=half;
+            stride*=2;
+        }
+        trace.add(tailLat);trace.add(tailLon);
+        lastSample=now;
+    }
+    function packet(run) {
+        var data={"keys"=>queue.slice(0,batch),"started"=>run[0],"offset"=>run[2],"last"=>batch==run[1]};
+        if (batch==run[1] && run.size()>3) {
+            data["metres"]=run[3];
+            data["track"]=Store.getValue("trace"+run[0]);
+        }
+        return data;
+    }
     // Multiple offline activities can exceed one Object Store value.
     function saveQueue() {
         var prev=Store.getValue("pendingCount") as Lang.Number or Null;
@@ -236,12 +260,11 @@ class CloudMap extends RunMap {
         timer.stop();
         if (token==null) { send("pair",{}); }
         else if (code!=null) { send("check",{}); }
-        else if (queue.size()>0) {
+        else if (runs.size()>0) {
             phase="Sending tiles";
             var run=runs[0];
             batch=run[1]>70 ? 70 : run[1];
-            send("push",{"keys"=>queue.slice(0,batch),"started"=>run[0],
-                "offset"=>run[2],"last"=>batch==run[1]});
+            send("push",packet(run));
         } else if (!saved && !planning && (!waitGPS || rx!=null)) {
             planning=true;phase="Checking map";
             var args={"sport"=>sport};
@@ -279,7 +302,7 @@ class CloudMap extends RunMap {
         }
         if (reporting) {
             reporting=false;
-            if (saved && queue.size()>0) {sync();}
+            if (saved && runs.size()>0) {sync();}
             return;
         }
         try { handle(rc,d); }
@@ -295,7 +318,7 @@ class CloudMap extends RunMap {
             if (!ready) { planning=false; }
             phase=saved ? "Queued" : "Offline · retry";
             offline=true;
-            if (!saved && !ready && code==null && queue.size()==0 && Store.getValue("region")!=null) {
+            if (!saved && !ready && code==null && runs.size()==0 && Store.getValue("region")!=null) {
                 var reg=Store.getValue("region") as Lang.Array or Null;
                 var rows;
                 if (world!=null && reg[2] instanceof Lang.ByteArray) {
@@ -317,7 +340,7 @@ class CloudMap extends RunMap {
             Ui.requestUpdate();
             return;
         }
-        if (saved && queue.size()>0 && !d["status"].equals("saved") && !d["status"].equals("expired")) { sync();return; }
+        if (saved && runs.size()>0 && !d["status"].equals("saved") && !d["status"].equals("expired")) { sync();return; }
         offline=false;
         var status=d["status"];
         if (!LOCAL_ONLY && world!=null && d["world"]!=null) {world.pending(d["world"]);}
@@ -344,7 +367,10 @@ class CloudMap extends RunMap {
             }
             runs[0][1]-=batch;
             runs[0][2]+=batch;
-            if (runs[0][1]==0) {runs=runs.slice(1,runs.size());}
+            if (runs[0][1]==0) {
+                Store.deleteValue("trace"+runs[0][0]);
+                runs=runs.slice(1,runs.size());
+            }
             queue=queue.slice(batch,queue.size());
             saveQueue();
             phase="Synced"; sync();
@@ -494,6 +520,7 @@ class CloudMap extends RunMap {
         retryMap();
     }
     function updatePosition(ll,now) {
+        if (sport.equals("run") && good && session!=null && session.isRecording()) {sampleRun(ll,now);}
         lastFix=ll;
         if (ready) {
             RunMap.updatePosition(ll,now);
@@ -556,13 +583,19 @@ class CloudMap extends RunMap {
             var hits=fresh.keys();
             hits.addAll(revisits.keys());
             revisits={};
-            if (hits.size()>0) {
-                runs.add([started,hits.size(),0]);
+            if (trace.size()>0 && (trace[trace.size()-2]!=tailLat || trace[trace.size()-1]!=tailLon)) {
+                trace.add(tailLat);trace.add(tailLon);
+            }
+            if (hits.size()>0 || trace.size()>=4) {
+                try {Store.setValue("trace"+started,trace);}
+                catch (err instanceof Lang.StorageFullException) {full=true;}
+                trace=[];
+                runs.add([started,hits.size(),0,(savedKm*1000).toNumber()]);
                 queue.addAll(hits);
             }
             try {saveQueue();} catch (e instanceof Lang.StorageFullException) {full=true;}
-            if (queue.size()>0) { Store.deleteValue("region"); }
-            phase=full ? "Storage full" : queue.size()>0 ? "Queued" : "No new tiles";
+            if (runs.size()>0) { Store.deleteValue("region"); }
+            phase=full ? "Storage full" : runs.size()>0 ? "Queued" : "No new tiles";
             if (scan>=144 && clearing>=144 && !busy && token!=null && code==null) { timer.stop();timer.start(method(:sync),300,false); }
         }
     }

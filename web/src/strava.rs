@@ -1,4 +1,4 @@
-//! One encrypted refresh grant per athlete. GPS streams stay in memory.
+//! One encrypted refresh grant per athlete. Keep only the simplified replay path in private history.
 use super::*;
 use reqwest::blocking::Client;
 use std::collections::HashSet;
@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS strava_links(
  due INTEGER NOT NULL DEFAULT 0, synced INTEGER, runs INTEGER DEFAULT 0,
  added INTEGER DEFAULT 0, error TEXT);
 CREATE TABLE IF NOT EXISTS strava_seen(
+ uid INTEGER REFERENCES strava_links(uid) ON DELETE CASCADE,
+ activity INTEGER, PRIMARY KEY(uid,activity));
+CREATE TABLE IF NOT EXISTS strava_restore(
  uid INTEGER REFERENCES strava_links(uid) ON DELETE CASCADE,
  activity INTEGER, PRIMARY KEY(uid,activity));";
 fn setting(name: &str) -> Option<String> {
@@ -107,6 +110,10 @@ pub fn handle(
 ) -> Result<Response> {
     if action == "strava-disconnect" {
         let tx = c.transaction()?;
+        tx.execute(
+            "DELETE FROM activities WHERE uid=? AND source='Strava'",
+            [u],
+        )?;
         tx.execute("DELETE FROM strava_links WHERE uid=?", [u])?;
         tx.execute(
             "DELETE FROM strava_states WHERE session IN (SELECT token FROM sessions WHERE uid=?)",
@@ -217,8 +224,14 @@ fn sync_grant(
         return Ok(());
     }
     let token = reply["access_token"].as_str().ok_or("access grant")?;
+    // Explicit one-time restoration. Never rescan removed history on normal polls.
+    let restore = c
+        .prepare("SELECT activity FROM strava_restore WHERE uid=?")?
+        .query_map([u], |r| r.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    let limit = if restore.is_empty() { 100 } else { 200 };
     let list: Value = http
-        .get(format!("{base}/api/v3/athlete/activities?per_page=100"))
+        .get(format!("{base}/api/v3/athlete/activities?per_page={limit}"))
         .bearer_auth(token)
         .send()?
         .error_for_status()?
@@ -226,16 +239,27 @@ fn sync_grant(
     let mut activities = Vec::new();
     let mut ids = Vec::new();
     let mut runs = 0;
-    for a in list.as_array().ok_or("activities")?.iter().filter(|a| {
-        matches!(arg(a, "sport_type"), "Run" | "TrailRun" | "VirtualRun")
-            && a["start_latlng"].as_array().is_some_and(|p| p.len() == 2)
-    }) {
+    let mut delay = 7200;
+    for (index, a) in list
+        .as_array()
+        .ok_or("activities")?
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| {
+            matches!(arg(a, "sport_type"), "Run" | "TrailRun" | "VirtualRun")
+                && a["start_latlng"].as_array().is_some_and(|p| p.len() == 2)
+        })
+    {
         let activity = a["id"].as_i64().ok_or("activity")?;
-        if c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM strava_seen WHERE uid=? AND activity=?)",
-            params![u, activity],
-            |r| r.get::<_, bool>(0),
-        )? {
+        let restoring = restore.contains(&activity);
+        if !restoring
+            && (index >= 100
+                || c.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM strava_seen WHERE uid=? AND activity=?)",
+                    params![u, activity],
+                    |r| r.get::<_, bool>(0),
+                )?)
+        {
             continue;
         }
         let r = http
@@ -244,6 +268,23 @@ fn sync_grant(
             ))
             .bearer_auth(token)
             .send()?;
+        if r.status().as_u16() == 429 {
+            delay = 960;
+            break;
+        }
+        let quota = |key: &str| {
+            r.headers()
+                .get(key)?
+                .to_str()
+                .ok()?
+                .split(',')
+                .next()?
+                .parse::<i64>()
+                .ok()
+        };
+        let low = quota("x-readratelimit-limit")
+            .zip(quota("x-readratelimit-usage"))
+            .is_some_and(|(l, n)| l - n <= 8);
         if r.status().as_u16() != 404 {
             let data: Value = r.error_for_status()?.json()?;
             if let Some(points) = data["latlng"]["data"].as_array() {
@@ -254,29 +295,58 @@ fn sync_grant(
                     [arg(a, "start_date")],
                     |r| r.get(0),
                 )?;
-                activities.push((started, json!(keys)));
-                runs += 1;
+                activities.push((
+                    started,
+                    json!(keys),
+                    data,
+                    a["distance"].as_f64().map(|n| n.round() as i64),
+                ));
+                if !restoring {
+                    runs += 1;
+                }
             }
         }
         ids.push(activity);
-        if ids.len() == 10 {
+        if low {
+            delay = 960;
+            break;
+        }
+        if ids.len() == if restore.is_empty() { 10 } else { 20 } {
+            delay = if restore.is_empty() { 1800 } else { 30 };
             break;
         }
     }
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let delay = if ids.len() == 10 { 1800 } else { 7200 };
+
     let changed=tx.execute("UPDATE strava_links SET due=unixepoch()+?,synced=unixepoch(),runs=runs+?,error=NULL WHERE uid=? AND grant=?",params![delay,runs,u,grant])?;
     if changed == 1 {
         let mut added = 0;
-        for (started, keys) in activities {
-            added += merge_cells(&tx, u, &keys)?;
+        for (started, keys, data, metres) in activities.into_iter().rev() {
+            added += merge_run(&tx, u, &keys, started)?;
+            activities::save(
+                &tx,
+                u,
+                "Strava",
+                started,
+                &keys,
+                &data["latlng"]["data"],
+                metres,
+            )?;
+
             scores::record(&tx, u, started, &keys)?;
         }
         tx.execute(
             "UPDATE strava_links SET added=added+? WHERE uid=?",
             params![added, u],
         )?;
+        if delay == 7200 && !restore.is_empty() {
+            tx.execute("DELETE FROM strava_restore WHERE uid=?", [u])?;
+        }
         for activity in ids {
+            tx.execute(
+                "DELETE FROM strava_restore WHERE uid=? AND activity=?",
+                params![u, activity],
+            )?;
             tx.execute(
                 "INSERT OR IGNORE INTO strava_seen VALUES(?,?)",
                 params![u, activity],

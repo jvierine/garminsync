@@ -2,3 +2,4 @@
 /downloads
 /*.sqlite*
 __pycache__/
+/points.sql

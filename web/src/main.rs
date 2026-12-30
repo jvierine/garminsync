@@ -1,5 +1,7 @@
+mod activities;
 mod google;
 mod planner;
+mod points;
 mod scores;
 mod strava;
 mod world;
@@ -73,6 +75,10 @@ fn insert(c: &mut Connection, u: i64, keys: &Value) -> Result<usize> {
 }
 
 fn merge_cells(tx: &Connection, u: i64, keys: &Value) -> Result<usize> {
+    merge_run(tx, u, keys, 0)
+}
+fn merge_run(tx: &Connection, u: i64, keys: &Value, start: i64) -> Result<usize> {
+    let mut discovered = 0;
     let a = keys.as_array().ok_or("invalid list")?;
     if a.len() > 500000 {
         return Err("too many tiles".into());
@@ -92,7 +98,18 @@ fn merge_cells(tx: &Connection, u: i64, keys: &Value) -> Result<usize> {
             if x >= 131072 || y >= 131072 || big && (x % 8 != 0 || y % 8 != 0) {
                 return Err("invalid coordinate".into());
             }
-            count += q.execute(params![u, big, x, y])?;
+            let inserted = q.execute(params![u, big, x, y])?;
+            if inserted > 0 && start > 0 {
+                tx.prepare_cached("INSERT OR IGNORE INTO first_seen VALUES(?,?,?,?,?,0)")?
+                    .execute(params![u, big, x, y, start])?;
+            }
+            count += inserted;
+            if big {
+                discovered += inserted;
+            }
+        }
+        if start > 0 && count > 0 {
+            tx.execute("INSERT INTO discoveries VALUES(?,?,?,?) ON CONFLICT(uid,started) DO UPDATE SET tiles=tiles+excluded.tiles,minis=minis+excluded.minis",params![u,start,discovered,count-discovered])?;
         }
     }
     if tx.query_row("SELECT count(*) FROM cells WHERE uid=?", [u], |r| {
@@ -360,6 +377,15 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
         return Ok(fail(401, "Sign in first"));
     };
     let result = match action {
+        "activities" => activities::list(&c, u, &v)?,
+        "replay" => return activities::route(&c, u, &v),
+        "activity-remove" => {
+            c.execute(
+                "DELETE FROM activities WHERE uid=? AND id=?",
+                params![u, v["id"].as_i64().unwrap_or(-1)],
+            )?;
+            json!({})
+        }
         "scores" => scores::lists(&c, u)?,
         "profile" => return scores::save(&c, u, &v),
         "strava-start" | "strava-import" | "strava-disconnect" => {
@@ -443,16 +469,24 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
             };
             let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let groups = keys.as_array().ok_or("invalid import")?;
-            let all = groups
-                .iter()
-                .flat_map(|g| g["cells"].as_array().into_iter().flatten().cloned())
-                .collect();
-            let Ok(n) = merge_cells(&tx, u, &Value::Array(all)) else {
-                return Ok(fail(400, "Invalid coverage or 500,000 tile limit reached"));
-            };
-            if matches!(action, "fit" | "gpx") {
-                for g in groups {
-                    scores::record(&tx, u, g["started"].as_i64().unwrap_or(0), &g["cells"])?;
+            let mut n = 0;
+            for g in groups {
+                let start = g["started"].as_i64().unwrap_or(0);
+                let Ok(added) = merge_run(&tx, u, &g["cells"], start) else {
+                    return Ok(fail(400, "Invalid coverage or 500,000 tile limit reached"));
+                };
+                n += added;
+                if matches!(action, "fit" | "gpx") {
+                    scores::record(&tx, u, start, &g["cells"])?;
+                    activities::save(
+                        &tx,
+                        u,
+                        if action == "fit" { "FIT" } else { "GPX" },
+                        start,
+                        &g["cells"],
+                        &g["track"],
+                        None,
+                    )?;
                 }
             }
             tx.commit()?;
@@ -570,7 +604,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
             },
         )
         .replace("<!--donate-->", &link);
-    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org https://elevation-tiles-prod.s3.amazonaws.com https://cache.kartverket.no https://cyberjapandata.gsi.go.jp; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(html))
+    ([(header::HeaderName::from_static("cross-origin-opener-policy"),"same-origin-allow-popups"),(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; object-src 'none'; media-src 'self' blob:; img-src 'self' data: https://gis3.nve.no https://tile.openstreetmap.org https://elevation-tiles-prod.s3.amazonaws.com https://cache.kartverket.no https://cyberjapandata.gsi.go.jp; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; base-uri 'none'; form-action 'self'"),(header::REFERRER_POLICY,"strict-origin-when-cross-origin")],Html(html))
 }
 
 #[tokio::main]
@@ -618,6 +652,10 @@ fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("CREATE INDEX IF NOT EXISTS cell_world ON cells(uid,(y/8)*16384+x/8)")?;
     c.execute_batch(google::SCHEMA)?;
     c.execute_batch(scores::SCHEMA)?;
+    c.execute_batch(activities::SCHEMA)?;
+    let migration = c.unchecked_transaction()?;
+    points::migrate(&migration)?;
+    migration.commit()?;
     if !c
         .prepare("SELECT * FROM activity_bests LIMIT 0")?
         .column_names()

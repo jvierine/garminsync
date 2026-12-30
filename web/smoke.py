@@ -60,6 +60,17 @@ try:
          report=dict(report, left=10485760)), 400)
     for _ in range(2):
         assert watch("push", keys=["p65536/65536", "65537/65537"])["status"] == "saved"
+    for _ in range(2):
+        assert watch("push", keys=["p65536/65536", "65537/65537"],
+                     started=1700000000, offset=0, last=True, metres=42,
+                     track=[-300,300,-339,300])["status"]=="saved"
+    runs = call(a, "activities", {})["runs"]
+    assert len(runs)==1 and runs[0]["replay"] and runs[0]["metres"]==42
+    assert call(b, "activities", {})["runs"]==[]
+    call(b,"replay",dict(id=runs[0]["id"]),404)
+    call(a,"activity-remove",dict(id=runs[0]["id"]))
+    assert call(a, "activities", {})["runs"]==[]
+    print("Private watch replay history and retries verified")
     for viewer in (a, b):
         scores = call(viewer, "scores", {})
         for key in ("tiles", "minis"):

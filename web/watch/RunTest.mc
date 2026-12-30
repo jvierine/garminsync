@@ -100,7 +100,10 @@
         case 6:
             screen.token="fixture";
             screen.batch=7;
+            var packet=screen.packet(screen.runs[0]);
+            check(packet["track"].size()>=4 && packet["metres"]>950,"ordered activity trace");
             screen.handle(200,{"status"=>"saved"});
+            check(Store.getValue("trace"+screen.started)==null,"trace cleanup");
             check(screen.queue.size()==0 && screen.runs.size()==0 && Store.getValue("pendingCount")==0,"upload acknowledgement");
             name="synced";
             break;

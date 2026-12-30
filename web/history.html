@@ -35,11 +35,86 @@
 </article>
 <nav id="runNav" aria-label="Tile Run">
   <a href="#overview">Map</a>
-  <a href="#import">Import</a>
+  <a href="#activities">Activities</a>
   <a href="#scores">High scores</a>
-  <a href="#setup">Setup</a>
+
   <a href="#settings">Account</a>
 </nav>
+<nav id="accountNav" aria-label="Account" hidden>
+  <a href="#settings">Settings</a><a href="#setup">Setup</a
+  ><a href="#import">Import</a>
+</nav>
+<section id="activityPage" class="runPage" hidden>
+  <h2>Activities</h2>
+  <p id="runMessage" role="status"></p>
+  <article id="runCard" hidden>
+    <label for="runList">Your runs</label>
+    <select id="runList"></select>
+    <div class="row">
+      <button id="newer" hidden>Newer</button
+      ><button id="older" hidden>Older</button>
+    </div>
+    <p id="runStats"></p>
+    <p id="noTrack" hidden>
+      This run has no recorded route. Import its FIT or GPX file to make a
+      replay.
+    </p>
+    <form id="film">
+      <h3>30-second vertical replay</h3>
+      <fieldset>
+        <label
+          >Style<select id="filmStyle">
+            <option value="watch">Garmin watch</option>
+            <option value="map">Map</option>
+            <option value="arcade">Arcade + map</option>
+          </select></label
+        >
+        <label
+          >Background<select id="filmTheme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="topo">Norgeskart · Norway</option>
+          </select></label
+        >
+        <label
+          >Camera<select id="filmCamera">
+            <option value="follow">Follow runner</option>
+            <option value="overview">Whole route</option>
+          </select></label
+        >
+        <label
+          >Trim each end<select id="filmTrim">
+            <option value="0">Keep full route</option>
+            <option value="100">100 m</option>
+            <option value="200">200 m</option>
+            <option value="500">500 m</option>
+          </select></label
+        >
+        <label><input id="filmGrid" type="checkbox" checked /> Tile grid</label>
+        <label id="fxLabel" hidden
+          ><input id="filmFx" type="checkbox" checked /> Game sounds</label
+        >
+      </fieldset>
+      <p id="gameRules" hidden>
+        Chain Tileinhos for combos. A new Tile earns an extra bonus.
+      </p>
+      <p>
+        Yellow marks new Tileinhos, teal shows earlier visits and orange
+        outlines new Tiles. Older first visits are estimated from available
+        runs.
+      </p>
+      <p>Check the route for private locations before sharing.</p>
+      <button class="primary" id="makeFilm">Create MP4</button>
+      <p role="status" id="filmMessage"></p>
+      <div id="filmOutput" hidden>
+        <video id="filmPreview" playsinline controls preload="metadata"></video>
+        <a id="downloadFilm" download="tile-run.mp4">Download MP4</a>
+      </div>
+    </form>
+    <button id="forgetRun">Remove from history</button>
+  </article>
+  <a href="#import">Import activities</a>
+</section>
 <section id="importPage" class="runPage" hidden>
   <h2>Import history</h2>
   <p>Combine your activities and previous coverage. Each cell counts once.</p>
@@ -47,7 +122,8 @@
 <section id="scoresPage" class="runPage" hidden>
   <h2>High scores</h2>
   <div id="periods" role="group" aria-label="High score category">
-    <button data-view="coverage" aria-pressed="true">Total coverage</button>
+    <button data-view="points" aria-pressed="true">TileRunner points</button>
+    <button data-view="coverage" aria-pressed="false">Total coverage</button>
     <button data-view="best" aria-pressed="false">Best activity</button>
     <button data-view="week" aria-pressed="false">Best this week</button>
   </div>
@@ -62,9 +138,14 @@
       the same for Tileinhos. An 8 × 8 square scores 8. Ties share a rank.
     </p>
     <p>
+      TileRunner points reward visits, new discoveries and combos. Each cell
+      scores once per run. Coverage without dates earns lifetime discovery
+      credit only.
+    </p>
+    <p>
       Each activity counts every distinct cell it visits, even on familiar
-      routes. Each list uses your best activity for that category. Weeks start
-      Monday at 00:00 UTC.
+      routes. Best activity lists use a single run. Weeks start Monday at 00:00
+      UTC.
     </p>
     <p>
       Use the latest <a href="#download">Tile Run download</a> or

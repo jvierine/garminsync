@@ -212,7 +212,8 @@
 }
 @media (max-width: 540px) {
   #periods {
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
   #periods button {
     flex: 1;
@@ -335,4 +336,85 @@
 #guide > button {
   display: block;
   margin: 16px auto;
+}
+#accountNav {
+  display: flex;
+  gap: 6px;
+  max-width: 720px;
+  margin: 0 auto 20px;
+}
+#accountNav a,
+#downloadFilm {
+  padding: 11px 14px;
+  text-decoration: none;
+  font-weight: 650;
+  border-radius: 12px;
+  background: #e5ede7;
+  color: var(--ink);
+}
+#accountNav a[aria-current],
+#downloadFilm {
+  background: var(--ink);
+  color: var(--lime);
+}
+#runList,
+#film select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 10px;
+}
+#film {
+  padding: 18px 0;
+  border-block: 1px solid #d2dfda;
+  margin-bottom: 14px;
+}
+#film fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+  border: 0;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+}
+#film label {
+  min-width: 0;
+  font-weight: 600;
+}
+#film input {
+  width: auto;
+  accent-color: var(--ink);
+}
+#film p {
+  font-size: 0.94rem;
+}
+#filmPreview {
+  display: block;
+  aspect-ratio: 9/16;
+  width: min(100%, 32vh);
+  margin: 0 auto 14px;
+  background: #10262e;
+  border-radius: 12px;
+}
+#filmOutput {
+  text-align: center;
+}
+#downloadFilm {
+  display: inline-block;
+}
+#forgetRun {
+  font-size: 0.9rem;
+  border: 0;
+  padding-left: 0;
+}
+#film label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#film input[type="checkbox"] {
+  margin: 0;
+  width: 18px;
+  height: 18px;
 }

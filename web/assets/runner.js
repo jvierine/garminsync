@@ -97,9 +97,16 @@ if (sport === "run") {
     scores = $("scoresPage"),
     settings = $("accountPage");
   const overview = document.createElement("div");
-  const pages = { overview, import: imports, scores, settings, setup: guide };
+  const pages = {
+    overview,
+    activities: $("activityPage"),
+    import: imports,
+    scores,
+    settings,
+    setup: guide,
+  };
   overview.append(totals, desk, $("layerStatus"));
-  dashboard.prepend(overview);
+  dashboard.prepend($("accountNav"), overview);
   const login = dashboard.querySelector(":scope > .row");
   login.querySelector("h2").remove();
   $("loginCard").append(login);
@@ -134,8 +141,16 @@ if (sport === "run") {
               : "overview";
       if (tool && page !== "overview") arm(null);
       for (const [id, node] of Object.entries(pages)) node.hidden = id !== page;
-      for (const link of nav.children) {
+      const account = ["settings", "setup", "import"].includes(page);
+      $("accountNav").hidden = !account;
+      for (const link of $("accountNav").children) {
         if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      }
+      if (page === "activities" && active !== page) loadActivities();
+      for (const link of nav.children) {
+        if (link.hash === "#" + (account ? "settings" : page))
+          link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       }
       // Keep a single pairing form so typed codes survive navigation.
@@ -270,9 +285,10 @@ if (sport === "run") {
     card.append(table);
     return card;
   }
-  let view = "coverage",
+  let view = "points",
     rankings;
   const rules = {
+    points: "Total points across runs. The week starts Monday at 00:00 UTC.",
     coverage: "Unique visits across all activities and imports.",
     best: "Most distinct cells and largest squares in a single activity, all time.",
     week: "Best single activity since Monday at 00:00 UTC.",
@@ -284,6 +300,13 @@ if (sport === "run") {
     $("scoreRule").textContent = rules[view];
     if (!rankings) return;
     const data = view === "coverage" ? rankings : rankings[view];
+    if (view === "points") {
+      $("boards").replaceChildren(
+        board("Lifetime", data.lifetime),
+        board("This week", data.week),
+      );
+      return;
+    }
     $("boards").replaceChildren(
       board("Tiles", data.tiles),
       board("Tileinhos", data.minis),

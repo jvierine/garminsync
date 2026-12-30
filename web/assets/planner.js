@@ -563,7 +563,7 @@ if ($("strava")) {
   $("stravaStop").onclick = async () => {
     if (
       !confirm(
-        "Stop importing Strava runs? Your existing tiles will stay on Pikos.",
+        "Stop importing and remove Strava routes from your history? Your tiles will stay on Pikos.",
       )
     )
       return;
@@ -583,7 +583,7 @@ function providerStatus() {
   $("cloudInfo").textContent = !user.strava
     ? "Direct connection is unavailable. Import an exported Strava activities folder below."
     : !link
-      ? "Allow read access to sync GPS runs from your latest 100 activities and check every two hours for new runs. Only Me activities are excluded. Pikos saves an encrypted authorization, activity IDs and visited tiles. Disconnect here at any time."
+      ? "Allow read access to sync GPS runs from your latest 100 activities and check every two hours for new runs. Only Me activities are excluded. Pikos saves an encrypted authorization, activity IDs, simplified routes and visited tiles. Disconnect here at any time."
       : link.error ||
         (link.synced
           ? "Connected · " +

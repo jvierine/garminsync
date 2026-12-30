@@ -60,6 +60,18 @@ Total coverage includes KML snapshots and older watch uploads. Best activity and
 
 New watch builds preserve offline activity boundaries. The backend assembles batches by watch and start time, stores weekly maxima and removes completed batches. Unfinished batches expire after 30 days. The server keeps the coverage grid for navigation.
 
+## Private activities and video
+
+[Activities](https://pikos.org/tilerun/#activities) opens the latest run. Account → Setup contains pairing and downloads. Account → Import accepts FIT or GPX to restore older routes. KML snapshots contain coverage only. New Tile Run builds sample at five seconds and thin to at most 241 points for offline upload. History stores a simplified route privately, up to 1,500 points per activity. Removing a replay from history leaves coverage and personal bests intact.
+
+Create a 30-second portrait MP4 (720 × 1280, 30 fps, H.264, optional AAC). The browser does the rendering and encoding. No video is sent to Pikos. The watch view uses the Forerunner frame and reconstructs the map from the route. Arcade adds pixel graphics and sound effects. Follow shows 8½ Tileinhos across. Yellow marks newly visited Tileinhos, teal shows earlier visits, and orange outlines a newly visited Tile. The film includes pikos.org/tilerun and map attribution. Trim removes distance along each end. Check the rest of the route before sharing.
+
+The browser needs WebAssembly, WebGL 2 and WebCodecs with H.264. Rust in `film/` computes the camera and playback timeline and paints Arcade graphics. The browser bindings load visible map imagery, composite in WebGL and mux the MP4 using mp4-muxer 5.2.2 (MIT). Install the wasm32-unknown-unknown Rust target and run `bash film/build.sh` from web. The published effects bank is built separately with `python film/effects.py` and FFmpeg on a development machine.
+
+TileRunner points are calculated by the Rust service. Distinct visits earn points on each run. Streaks of different Tileinhos earn combo bonuses, and new Tiles earn a larger bonus. Lifetime totals include discovery credit for imported coverage. Weekly totals sum dated activity awards from Monday UTC. Older first visits are estimates from available dated routes. Coverage snapshots cannot establish when a visit happened. Removing a route leaves the award intact. Regenerating a film never changes scores.
+
+The public build includes an example points rule. The private deployment supplies its own read-only scoring expression via an untracked points.sql in the service directory. The activity API returns the resulting score and combo tier only.
+
 ## Data flow
 
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
@@ -76,9 +88,9 @@ Tile Run uses the watch GPS by default. The active 96 × 96 Tileinho and 12 × 1
 
 ### Strava
 
-Register Tile Run with callback domain pikos.org and redirect URL https://pikos.org/tilerun/. Link from the signed-in dashboard using activity:read. A worker checks the most recent 100 visible activities every two hours and processes unseen GPS runs in batches of ten, with a 30 minute delay between full batches. Use KML or export files for older coverage. This is a beta polling schedule, not a webhook. Check capacity and API quotas before expanding. Disconnect deletes the encrypted refresh grant and processed IDs. Existing tile coverage stays until account deletion. To withdraw the grant at Strava, use My Apps there.
+Register Tile Run with callback domain pikos.org and redirect URL https://pikos.org/tilerun/. Link from the signed-in dashboard using activity:read. A worker checks the most recent 100 visible activities every two hours and processes unseen GPS runs in batches of ten, with a 30 minute delay between full batches. Use KML or export files for older coverage. This is a beta polling schedule, not a webhook. Check capacity and API quotas before expanding. Disconnect deletes the encrypted refresh grant, Strava routes and processed IDs. Existing tile coverage stays until account deletion. To withdraw the grant at Strava, use My Apps there.
 
-Supply a systemd LoadCredentialEncrypted entry named strava with JSON fields PIKOS_STRAVA_CLIENT_ID, PIKOS_STRAVA_CLIENT_SECRET and PIKOS_STRAVA_KEY (independent, stable 32 random bytes in base64). In-memory environment injection also works. Never put secrets in the repo, settings file or unit. Refresh grants are AES-GCM encrypted per account, using the account ID as associated data. Access tokens and tracks stay in memory.
+Supply a systemd LoadCredentialEncrypted entry named strava with JSON fields PIKOS_STRAVA_CLIENT_ID, PIKOS_STRAVA_CLIENT_SECRET and PIKOS_STRAVA_KEY (independent, stable 32 random bytes in base64). In-memory environment injection also works. Never put secrets in the repo, settings file or unit. Refresh grants are AES-GCM encrypted per account, using the account ID as associated data. Access tokens stay in memory. Imported GPS runs keep a simplified route in private history.
 
 ## Build and deploy
 

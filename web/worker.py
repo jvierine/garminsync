@@ -25,21 +25,23 @@ class File(io.BytesIO):
         self.seek(0)  # Rewind after the header check for FitReader.
 
 
-def pack(minis, big, started=0):
-    return dict(started=started, cells=[f"{x}/{y}" for x, y in minis]
+def pack(minis, big, started=0, track=None):
+    return dict(started=started, track=track, cells=[f"{x}/{y}" for x, y in minis]
                 + [f"p{8*x}/{8*y}" for x, y in big])
 
 
 def read(kind, raw):
     if kind == "fit":
-        first, hits = decode(File(raw), first_fix=True)
+        trace = []
+        first, hits = decode(File(raw), first_fix=True, trace=trace)
         cells = {divmod(k, N) for k in hits}
-        return [pack(cells, parents(cells), first[0] + FIT_EPOCH)]
+        return [pack(cells, parents(cells), first[0] + FIT_EPOCH, trace)]
     tree = ET.fromstring(raw, forbid_dtd=True)
     if kind == "kml":
         return [pack(*snapshot(io.BytesIO(raw)))]
     activities = []
     for track in tree.iterfind(".//{*}trk"):
+        trace = []
         cells = set()
         started = 0
         for p in track.iterfind(".//{*}trkpt"):
@@ -47,6 +49,7 @@ def read(kind, raw):
             if abs(lat) < 85.0511 and abs(lon) < 180:
                 x, y = grid(lat, lon)
                 cells.add((int(x), int(y)))
+                trace.extend((round(lat*1e5),round(lon*1e5)))
                 stamp = p.findtext("{*}time")
                 if stamp and not started:
                     try:
@@ -56,7 +59,7 @@ def read(kind, raw):
                     except ValueError:
                         pass
         if cells:
-            activities.append(pack(cells, parents(cells), started))
+            activities.append(pack(cells, parents(cells), started, trace))
     if not activities:
         raise ValueError()
     return activities

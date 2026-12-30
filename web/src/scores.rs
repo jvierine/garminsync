@@ -49,7 +49,7 @@ pub fn save(c: &Connection, u: i64, v: &Value) -> Result<Response> {
 fn week(t: i64) -> i64 {
     (t - 345600).div_euclid(604800)
 }
-fn now() -> i64 {
+pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -125,11 +125,11 @@ pub fn push(c: &mut Connection, u: i64, token: &str, v: &Value) -> Result<()> {
         return Ok(());
     }
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    merge_cells(&tx, u, &v["keys"])?;
+    merge_run(&tx, u, &v["keys"], started)?;
     let offset = v["offset"].as_u64().ok_or("offset")?;
     let last = v["last"].as_bool().ok_or("last")?;
     let batch = v["keys"].as_array().ok_or("keys")?;
-    if batch.is_empty() || batch.len() > 70 || offset > 500000 {
+    if (batch.is_empty() && (!last || offset != 0)) || batch.len() > 70 || offset > 500000 {
         return Err("invalid batch".into());
     }
     // Keep incomplete uploads separate per device. A retry replaces the same chunk.
@@ -153,7 +153,17 @@ pub fn push(c: &mut Connection, u: i64, token: &str, v: &Value) -> Result<()> {
             )?);
         }
         if complete && keys.len() == offset as usize + batch.len() {
-            record(&tx, u, started, &Value::Array(keys))?;
+            let keys = Value::Array(keys);
+            record(&tx, u, started, &keys)?;
+            activities::save(
+                &tx,
+                u,
+                "Tile Run",
+                started,
+                &keys,
+                &v["track"],
+                v["metres"].as_i64(),
+            )?;
         }
         drop(rows);
         drop(q);
@@ -170,13 +180,18 @@ pub fn push(c: &mut Connection, u: i64, token: &str, v: &Value) -> Result<()> {
 struct Runner {
     name: String,
     me: bool,
+    points: [usize; 2],
     totals: [usize; 4],
     best: [usize; 4],
     weekly: [usize; 4],
 }
-fn boards(runners: &[Runner], select: fn(&Runner) -> [usize; 4]) -> Value {
+fn boards<const N: usize>(
+    runners: &[Runner],
+    select: fn(&Runner) -> [usize; N],
+    keys: [&str; N],
+) -> Value {
     let mut out = json!({});
-    for (i, key) in ["tiles", "minis", "uber", "ubertile"].iter().enumerate() {
+    for (i, key) in keys.iter().enumerate() {
         let mut rows: Vec<_> = runners
             .iter()
             .map(|r| (select(r)[i], r))
@@ -222,6 +237,7 @@ pub fn lists(c: &Connection, u: i64) -> Result<Value> {
         let mut tiles = parents
             .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        r.points = points::totals(c, id, tiles.len(), pts.len(), current * 604800 + 345600)?;
         r.totals = [tiles.len(), pts.len(), square(&mut pts), square(&mut tiles)];
         let mut history = bests.query([id])?;
         while let Some(h) = history.next()? {
@@ -235,9 +251,11 @@ pub fn lists(c: &Connection, u: i64) -> Result<Value> {
         }
         runners.push(r);
     }
-    let mut result = boards(&runners, |r| r.totals);
-    result["best"] = boards(&runners, |r| r.best);
-    result["week"] = boards(&runners, |r| r.weekly);
+    let keys = ["tiles", "minis", "uber", "ubertile"];
+    let mut result = boards(&runners, |r| r.totals, keys);
+    result["points"] = boards(&runners, |r| r.points, ["lifetime", "week"]);
+    result["best"] = boards(&runners, |r| r.best, keys);
+    result["week"] = boards(&runners, |r| r.weekly, keys);
     Ok(result)
 }
 #[cfg(test)]
