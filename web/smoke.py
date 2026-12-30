@@ -1,6 +1,7 @@
 """Exercise a deployed instance using disposable accounts and synthetic coverage."""
 
 import base64
+import time
 import secrets, requests, struct
 from pathlib import Path
 
@@ -110,6 +111,17 @@ try:
     data += struct.pack("<Iii", 1000000000, 2**29, 2**28)
     activity = struct.pack("<BBHI4s", 12, 16, 100, len(data), b".FIT") + data + b"\0\0"
     assert call(a, "fit", activity)["added"] == 2
+    # A new run can score the same cells even when coverage does not change.
+    stamp = int(time.time()) - 1
+    for _ in range(2):
+        watch("push", keys=["p65536/65536", "65537/65537"], started=stamp, offset=0, last=False)
+    watch("push", keys=["65537/65538","65538/65537","65538/65538"], started=stamp, offset=2, last=True)
+    call(a,"profile",public)
+    results = call(a,"scores",{})
+    for span in ("best","week"):
+        for metric, value in (("tiles",1),("minis",4),("uber",2)):
+            assert [r["points"] for r in results[span][metric] if r["me"]] == [value]
+    print("Single-activity records and filled squares verified")
     device = call(a, "me", {})["devices"][0][0]
     call(b, "revoke", {"id": device})
     assert watch("check")["status"] == "linked"

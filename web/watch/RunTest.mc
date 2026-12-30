@@ -94,14 +94,14 @@
             if (TOUCH) {buttons.onHold(new TestEvent(400));}
             else {buttons.onKey(new TestEvent(Ui.KEY_ESC));}
             check(screen.saved && screen.savedKm>0.95 && screen.big==2 && screen.small==3,"save totals");
-            check(screen.queue.size()==5 && Store.getValue("pendingCount")==1,"offline queue");
+            check(screen.queue.size()==7 && screen.runs[0][0]>0 && screen.runs[0][1]==7 && Store.getValue("pendingCount")==1,"offline queue");
             name="saved";
             break;
         case 6:
             screen.token="fixture";
-            screen.batch=5;
+            screen.batch=7;
             screen.handle(200,{"status"=>"saved"});
-            check(screen.queue.size()==0 && Store.getValue("pendingCount")==0,"upload acknowledgement");
+            check(screen.queue.size()==0 && screen.runs.size()==0 && Store.getValue("pendingCount")==0,"upload acknowledgement");
             name="synced";
             break;
         default:

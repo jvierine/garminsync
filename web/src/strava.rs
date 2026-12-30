@@ -223,7 +223,7 @@ fn sync_grant(
         .send()?
         .error_for_status()?
         .json()?;
-    let mut keys = HashSet::new();
+    let mut activities = Vec::new();
     let mut ids = Vec::new();
     let mut runs = 0;
     for a in list.as_array().ok_or("activities")?.iter().filter(|a| {
@@ -247,7 +247,14 @@ fn sync_grant(
         if r.status().as_u16() != 404 {
             let data: Value = r.error_for_status()?.json()?;
             if let Some(points) = data["latlng"]["data"].as_array() {
+                let mut keys = HashSet::new();
                 hits(points, &mut keys);
+                let started: i64 = c.query_row(
+                    "SELECT coalesce(unixepoch(?),0)",
+                    [arg(a, "start_date")],
+                    |r| r.get(0),
+                )?;
+                activities.push((started, json!(keys)));
                 runs += 1;
             }
         }
@@ -260,7 +267,11 @@ fn sync_grant(
     let delay = if ids.len() == 10 { 1800 } else { 7200 };
     let changed=tx.execute("UPDATE strava_links SET due=unixepoch()+?,synced=unixepoch(),runs=runs+?,error=NULL WHERE uid=? AND grant=?",params![delay,runs,u,grant])?;
     if changed == 1 {
-        let added = merge_cells(&tx, u, &json!(keys))?;
+        let mut added = 0;
+        for (started, keys) in activities {
+            added += merge_cells(&tx, u, &keys)?;
+            scores::record(&tx, u, started, &keys)?;
+        }
         tx.execute(
             "UPDATE strava_links SET added=added+? WHERE uid=?",
             params![added, u],
@@ -355,6 +366,7 @@ fn sync_twice_and_disconnect() -> Result<()> {
         let state = status(&c, 1)?.unwrap();
         assert_eq!(state["runs"], 1);
         assert_eq!(state["added"], 2);
+        assert_eq!(scores::lists(&c, 1)?["best"]["minis"][0]["points"], 1);
     }
     fixture.join().unwrap();
     handle(&mut c, 1, "", "strava-disconnect", &json!({}))?;

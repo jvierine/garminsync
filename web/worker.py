@@ -7,11 +7,12 @@ import resource
 import sys
 import time
 from pathlib import Path
+from datetime import datetime
 
 resource.setrlimit(resource.RLIMIT_AS, (900 << 20, 900 << 20))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tiles"))
 from tracks import grid, decode, N
-from history import snapshot, parents
+from history import snapshot, parents, FIT_EPOCH
 from defusedxml import ElementTree as ET
 
 
@@ -24,23 +25,41 @@ class File(io.BytesIO):
         self.seek(0)  # Rewind after the header check for FitReader.
 
 
+def pack(minis, big, started=0):
+    return dict(started=started, cells=[f"{x}/{y}" for x, y in minis]
+                + [f"p{8*x}/{8*y}" for x, y in big])
+
+
 def read(kind, raw):
     if kind == "fit":
-        _, hits = decode(File(raw))
+        first, hits = decode(File(raw), first_fix=True)
         cells = {divmod(k, N) for k in hits}
-    else:
-        tree = ET.fromstring(raw, forbid_dtd=True)
-        if kind == "kml":
-            return snapshot(io.BytesIO(raw))
+        return [pack(cells, parents(cells), first[0] + FIT_EPOCH)]
+    tree = ET.fromstring(raw, forbid_dtd=True)
+    if kind == "kml":
+        return [pack(*snapshot(io.BytesIO(raw)))]
+    activities = []
+    for track in tree.iterfind(".//{*}trk"):
         cells = set()
-        for p in tree.iterfind(".//{*}trkpt"):
+        started = 0
+        for p in track.iterfind(".//{*}trkpt"):
             lat, lon = float(p.attrib["lat"]), float(p.attrib["lon"])
             if abs(lat) < 85.0511 and abs(lon) < 180:
                 x, y = grid(lat, lon)
                 cells.add((int(x), int(y)))
-    if not cells:
+                stamp = p.findtext("{*}time")
+                if stamp and not started:
+                    try:
+                        dt = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+                        if dt.tzinfo:
+                            started = int(dt.timestamp())
+                    except ValueError:
+                        pass
+        if cells:
+            activities.append(pack(cells, parents(cells), started))
+    if not activities:
         raise ValueError()
-    return cells, parents(cells)
+    return activities
 
 
 def regional_tiles(x, y):
@@ -175,9 +194,4 @@ if __name__ == "__main__":
     elif sys.argv[1] in ("roads", "region-roads"):
         roads(int(sys.argv[2]), int(sys.argv[3]), sys.argv[1] == "region-roads")
     else:
-        minis, big = read(sys.argv[1], sys.stdin.buffer.read())
-        print(
-            json.dumps(
-                [f"{x}/{y}" for x, y in minis] + [f"p{8 * x}/{8 * y}" for x, y in big]
-            )
-        )
+        print(json.dumps(read(sys.argv[1], sys.stdin.buffer.read())))

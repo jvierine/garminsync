@@ -2,6 +2,7 @@ using Toybox.Lang;
 using Toybox.Application.Storage as Store;
 using Toybox.Communications as Net;
 using Toybox.Timer;
+using Toybox.Time;
 using Toybox.WatchUi as Ui;
 using Toybox.Graphics as G;
 using Toybox.Position;
@@ -134,6 +135,21 @@ class CloudMap extends RunMap {
     }
     var timer,token,code,phase="Connecting",busy=false,ready=false;
     var queue=[],batch=0,rx,ry,page=0,tries=0,roads=false;
+    // Each entry is [UTC start, remaining keys, acknowledged keys].
+    // A zero start denotes legacy coverage with no activity boundary.
+    var runs=[], started=0, revisits={};
+    function visit() {
+        RunMap.visit();
+        if (meters<=0) {return;}
+        var i=x.toNumber(), j=y.toNumber(), inset=MARGIN_METERS/meters;
+        for (var side=1;side<=8;side*=8) {
+            var a=i/side*side, b=j/side*side;
+            var id=(side==8 ? "p" : "")+key(a,b);
+            if (!fresh.hasKey(id) && gap(x,a,side,inset)==0 && gap(y,b,side,inset)==0) {
+                revisits[id]=true;
+            }
+        }
+    }
     // Multiple offline activities can exceed one Object Store value.
     function saveQueue() {
         var prev=Store.getValue("pendingCount") as Lang.Number or Null;
@@ -143,6 +159,7 @@ class CloudMap extends RunMap {
             Store.setValue("pending"+n,queue.slice(start,stop>queue.size() ? queue.size() : stop));
             n++;
         }
+        Store.setValue("pendingRuns",runs);
         Store.setValue("pendingCount",n);
         Store.deleteValue("queue");
         if (prev!=null) {
@@ -161,6 +178,13 @@ class CloudMap extends RunMap {
             queue=[];
             for (var i=0;i<count;i++) {queue.addAll(Store.getValue("pending"+i));}
         }
+        var savedRuns=Store.getValue("pendingRuns") as Lang.Array or Null;
+        var total=0;
+        if (savedRuns!=null) {
+            for (var r=0;r<savedRuns.size();r++) {total+=savedRuns[r][1];}
+            if (total==queue.size()) {runs=savedRuns;}
+        }
+        if (queue.size()>0 && runs.size()==0) {runs.add([0,queue.size(),0]);}
         if (sport.equals("ski") && token!=null && code==null) {
             var region=Store.getValue("region") as Lang.Array or Null;
             var plan=Store.getValue("plan");
@@ -214,8 +238,10 @@ class CloudMap extends RunMap {
         else if (code!=null) { send("check",{}); }
         else if (queue.size()>0) {
             phase="Sending tiles";
-            batch=queue.size()>70 ? 70 : queue.size();
-            send("push",{"keys"=>queue.slice(0,batch)});
+            var run=runs[0];
+            batch=run[1]>70 ? 70 : run[1];
+            send("push",{"keys"=>queue.slice(0,batch),"started"=>run[0],
+                "offset"=>run[2],"last"=>batch==run[1]});
         } else if (!saved && !planning && (!waitGPS || rx!=null)) {
             planning=true;phase="Checking map";
             var args={"sport"=>sport};
@@ -307,7 +333,7 @@ class CloudMap extends RunMap {
             Store.clearValues();
             if (world!=null) {world=new WorldCache();}
             if (unpaired) {saveQueue();}
-            token=null; code=null; if (!unpaired) {queue=[];} ready=false; planning=false;waitGPS=false;
+            token=null; code=null; if (!unpaired) {queue=[];runs=[];} ready=false; planning=false;waitGPS=false;
             phase="Link expired";
         } else if (status.equals("linked")) {
             Store.deleteValue("code"); code=null; sync();
@@ -316,6 +342,9 @@ class CloudMap extends RunMap {
                 try {world.remember(queue.slice(0,batch));}
                 catch (err instanceof Lang.StorageFullException) {full=true;}
             }
+            runs[0][1]-=batch;
+            runs[0][2]+=batch;
+            if (runs[0][1]==0) {runs=runs.slice(1,runs.size());}
             queue=queue.slice(batch,queue.size());
             saveQueue();
             phase="Synced"; sync();
@@ -505,6 +534,7 @@ class CloudMap extends RunMap {
         if (saved) { System.exit(); return; }
         if (sport.equals("run")) {
             about=false;
+            if (session==null) {started=Time.now().value();}
             RunMap.toggle();
             if (canRunOffline()) {emptyGrid();}
             return;
@@ -523,11 +553,13 @@ class CloudMap extends RunMap {
         if (session==null) { return; }
         RunMap.finish();
         if (saved) {
-            var merged={};
-            for (var j=0;j<queue.size();j++) {merged[queue[j]]=true;}
             var hits=fresh.keys();
-            for (var k=0;k<hits.size();k++) {merged[hits[k]]=true;}
-            queue=merged.keys();
+            hits.addAll(revisits.keys());
+            revisits={};
+            if (hits.size()>0) {
+                runs.add([started,hits.size(),0]);
+                queue.addAll(hits);
+            }
             try {saveQueue();} catch (e instanceof Lang.StorageFullException) {full=true;}
             if (queue.size()>0) { Store.deleteValue("region"); }
             phase=full ? "Storage full" : queue.size()>0 ? "Queued" : "No new tiles";

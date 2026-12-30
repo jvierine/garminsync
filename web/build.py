@@ -11,6 +11,7 @@ sys.path.insert(0, str(TILES))
 from build import signing_key, STATE
 
 MIP_RUNNERS = {
+    "vivoactive4": 260,
     "fr55": 208,
     "fr945": 240,
     "fenix6": 260,

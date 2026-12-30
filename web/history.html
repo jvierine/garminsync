@@ -46,10 +46,33 @@
 </section>
 <section id="scoresPage" class="runPage" hidden>
   <h2>High scores</h2>
-  <p>All-time unique visits, including imports. Ties share a rank.</p>
+  <div id="periods" role="group" aria-label="High score category">
+    <button data-view="coverage" aria-pressed="true">Total coverage</button>
+    <button data-view="best" aria-pressed="false">Best activity</button>
+    <button data-view="week" aria-pressed="false">Best this week</button>
+  </div>
+  <p id="scoreRule"></p>
   <p id="scoreVisibility"></p>
   <div role="status" id="scoreStatus"></div>
   <div id="boards"></div>
+  <details>
+    <summary>How scores work</summary>
+    <p>
+      Ubertileinho is your largest filled square of Tileinhos. An 8 × 8 square
+      scores 8. Ties share a rank.
+    </p>
+    <p>
+      Each activity counts every distinct cell it visits, even on familiar
+      routes. Each column uses your best activity for that category. Weeks start
+      Monday at 00:00 UTC.
+    </p>
+    <p>
+      Use the latest <a href="#download">Tile Run download</a> or
+      <a href="#import">import individual activities</a> to set records. Older
+      watch uploads and KML count toward total coverage only. Activities without
+      a date qualify for all-time records only.
+    </p>
+  </details>
 </section>
 <section id="accountPage" class="runPage" hidden>
   <h2>Account</h2>
@@ -67,7 +90,7 @@
         ><input type="checkbox" id="listed" />Show me in high scores</label
       >
       <p>
-        Other signed-in runners can see this name and your totals. Your sign-in
+        Other signed-in runners can see this name and your scores. Your sign-in
         and map stay private.
       </p>
       <button class="primary">Save changes</button>

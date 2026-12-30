@@ -40,7 +40,7 @@ def activity(p):
     return True
 
 
-def decode(p):
+def decode(p, *, first_fix=False):
     try:
         if not activity(p):
             return None
@@ -70,7 +70,7 @@ def decode(p):
                 x, y = grid(lat, lon)
                 cells.add(int(x) * N + int(y))
                 t = r.get_value(253, fallback=None, raw_value=True)
-                if t is not None:
+                if t is not None and (not first_fix or last is None):
                     last = (t, lat, lon)
         return (last, list(cells)) if last else None
     except Exception as e:  # noqa: BLE001 - isolate unreadable FIT files

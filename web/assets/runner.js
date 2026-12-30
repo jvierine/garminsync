@@ -64,7 +64,7 @@ if (sport === "run") {
     .after(
       Object.assign(document.createElement("p"), {
         textContent:
-          "High scores show your display name and all-time totals to signed-in runners by default. Change your name or opt out under Account.",
+          "High scores show your display name and scores to signed-in runners by default. Change your name or opt out under Account.",
       }),
     );
   const setupLinks = ["phone", "connect", "download", "guide", "usb"];
@@ -157,7 +157,7 @@ if (sport === "run") {
       fillProfile();
       message.textContent = user.profile.listed
         ? "Saved"
-        : "Saved. You’re hidden from both lists.";
+        : "Saved. You’re hidden from all lists.";
       if (active === "scores") loadScores();
     } catch (error) {
       message.textContent = error.message;
@@ -166,7 +166,7 @@ if (sport === "run") {
     }
   };
 
-  function board(title, entries) {
+  function board(title, entries, square = false) {
     const card = document.createElement("article");
     card.append(
       Object.assign(document.createElement("h3"), { textContent: title }),
@@ -178,7 +178,7 @@ if (sport === "run") {
     const table = document.createElement("table");
     table.setAttribute("aria-label", title);
     const header = table.createTHead().insertRow();
-    for (const label of ["Rank", "Runner", title]) {
+    for (const label of ["Rank", "Runner", square ? "Square" : title]) {
       const th = document.createElement("th");
       th.textContent = label;
       header.append(th);
@@ -188,7 +188,9 @@ if (sport === "run") {
       const row = body.insertRow();
       row.insertCell().textContent = entry.rank.toLocaleString();
       row.insertCell().textContent = entry.name;
-      row.insertCell().textContent = entry.points.toLocaleString();
+      row.insertCell().textContent = square
+        ? entry.points + " × " + entry.points
+        : entry.points.toLocaleString();
       if (entry.me) {
         row.className = "mine";
         row.cells[1].append(
@@ -201,7 +203,34 @@ if (sport === "run") {
     card.append(table);
     return card;
   }
+  let view = "coverage",
+    rankings;
+  const rules = {
+    coverage: "Unique visits across all activities and imports.",
+    best: "Most distinct cells and largest square in a single activity, all time.",
+    week: "Best single activity since Monday at 00:00 UTC.",
+  };
+  function showScores() {
+    for (const button of $("periods").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    }
+    $("scoreRule").textContent = rules[view];
+    if (!rankings) return;
+    const data = view === "coverage" ? rankings : rankings[view];
+    $("boards").replaceChildren(
+      board("Tiles", data.tiles),
+      board("Tileinhos", data.minis),
+      board("Ubertileinho", data.uber, true),
+    );
+  }
+  for (const button of $("periods").children)
+    button.onclick = () => {
+      view = button.dataset.view;
+      showScores();
+    };
   async function loadScores() {
+    rankings = null;
+    showScores();
     const seq = ++version;
     const visibility = $("scoreVisibility"),
       status = $("scoreStatus"),
@@ -209,7 +238,7 @@ if (sport === "run") {
     visibility.replaceChildren(
       user.profile.listed
         ? "Your display name is " + user.profile.name + ". "
-        : "You’re hidden from both lists. ",
+        : "You’re hidden from all lists. ",
       Object.assign(document.createElement("a"), {
         href: "#settings",
         textContent: "Edit in Account",
@@ -221,10 +250,8 @@ if (sport === "run") {
       const result = await api("scores");
       if (seq !== version) return;
       status.textContent = "";
-      boards.append(
-        board("Tiles", result.tiles),
-        board("Tileinhos", result.minis),
-      );
+      rankings = result;
+      showScores();
     } catch (error) {
       if (seq === version) status.textContent = error.message;
     }

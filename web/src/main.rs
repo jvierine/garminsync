@@ -200,7 +200,7 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
         return planner::watch(&c, u, v);
     }
     if op == "push" {
-        if insert(&mut c, u, &v["keys"]).is_err() {
+        if scores::push(&mut c, u, &t, v).is_err() {
             return Ok(fail(400, "Invalid tiles or account limit reached"));
         }
         c.execute("UPDATE devices SET synced=unixepoch() WHERE token=?", [&t])?;
@@ -441,9 +441,21 @@ fn handle(action: &str, h: HeaderMap, data: Bytes) -> Result<Response> {
                     "Could not read coverage. Check the format and GPS data.",
                 ));
             };
-            let Ok(n) = insert(&mut c, u, &keys) else {
+            let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let groups = keys.as_array().ok_or("invalid import")?;
+            let all = groups
+                .iter()
+                .flat_map(|g| g["cells"].as_array().into_iter().flatten().cloned())
+                .collect();
+            let Ok(n) = merge_cells(&tx, u, &Value::Array(all)) else {
                 return Ok(fail(400, "Invalid coverage or 500,000 tile limit reached"));
             };
+            if matches!(action, "fit" | "gpx") {
+                for g in groups {
+                    scores::record(&tx, u, g["started"].as_i64().unwrap_or(0), &g["cells"])?;
+                }
+            }
+            tx.commit()?;
             json!({"added":n})
         }
         _ => return planner::browser(&c, u, action, &v),
@@ -591,7 +603,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-const CLEANUP:&str="DELETE FROM pending_coverage WHERE expires<=unixepoch();DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE permanent=0 AND created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
+const CLEANUP:&str="DELETE FROM run_chunks WHERE stamp<unixepoch()-2592000;DELETE FROM pending_coverage WHERE expires<=unixepoch();DELETE FROM strava_states WHERE expires<=unixepoch();DELETE FROM spots WHERE permanent=0 AND created<=unixepoch()-2592000;DELETE FROM google_challenges WHERE expires<=unixepoch();DELETE FROM devices WHERE expires<=unixepoch();DELETE FROM sessions WHERE expires<=unixepoch();";
 fn initialize(c: &Connection) -> Result<()> {
     c.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,digest TEXT);

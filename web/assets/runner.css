@@ -48,15 +48,16 @@
   display: none;
 }
 #scoresPage {
-  max-width: 960px;
+  max-width: 1120px;
 }
 #boards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
 }
 #boards article {
+  padding: 16px;
   margin: 4px 0 16px;
 }
 #boards table {
@@ -189,5 +190,36 @@
   }
   .tilerun header:has(#runNav) .pill {
     display: none;
+  }
+}
+
+#periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+}
+#periods button {
+  padding: 10px 12px;
+  font-size: 0.9rem;
+}
+#periods [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--lime);
+  border-color: transparent;
+}
+@media (max-width: 1000px) {
+  #boards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  #periods {
+    flex-wrap: nowrap;
+  }
+  #periods button {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: 0.83rem;
   }
 }

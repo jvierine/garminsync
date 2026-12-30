@@ -44,10 +44,18 @@ Create a custom username and password or continue with Google. If you already ha
 
 The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Authorize https://pikos.org as a JavaScript origin. The Google Identity Services popup returns a signed ID token. Each ten-minute browser challenge is consumed once and bound to the existing session when linking. The server verifies the signature, issuer, audience, expiry and nonce before storing a hash of Google's stable subject identifier. It does not persist ID tokens, email addresses or Google profile information. Account deletion removes the association.
 
+## Tile Run high scores
+
+[High scores](https://pikos.org/tilerun/#scores) ranks registered runners by Tiles, Tileinhos and Ubertileinho. Ubertileinho measures the side of the largest fully visited square of Tileinhos. [Account](https://pikos.org/tilerun/#settings) lets you edit your generated display name or hide your scores.
+
+Total coverage includes KML snapshots and older watch uploads. Best activity and Best this week count distinct visits within each activity, including familiar cells. Each category has an independent maximum. The week starts Monday at 00:00 UTC. Undated activities count only toward all-time records. Reimport individual GPX or FIT activities to recover historical records.
+
+New watch builds preserve offline activity boundaries. The backend assembles batches by watch and start time, stores weekly maxima and removes completed batches. Unfinished batches expire after 30 days. The server keeps the coverage grid for navigation.
+
 ## Data flow
 
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
-* The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits newly credited cells on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
+* The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits distinct cells visited during the activity on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
 * If pairing is unavailable, Tile Run prepares an offline grid at the first usable GPS fix. Without usable history every tile begins unvisited. RUN · EST. denotes provisional counts. Credited cells queue across launches and merge on the next connected launch. Server totals deduplicate by cell and level. Pinned maps have fixed extents.
 * FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. See the optional Strava connection below.
 * The browser displays OpenStreetMap with Leaflet. The optional Overpass worker builds shared regional vector pages and prioritizes nearby roads. The first request can take several minutes or fail in dense areas. The grid works without roads. Location history is sensitive and the service directory must remain private.
