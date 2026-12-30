@@ -156,7 +156,8 @@ fn device(mut c: Connection, v: &Value) -> Result<Response> {
             number("ram"),
         );
         if !matches!(sport, "run" | "ski" | "mountain")
-            || !matches!(state, "pending" | "full" | "partial" | "cached")
+            || !(matches!(state, "pending" | "full" | "partial" | "cached")
+                || (sport == "run" && state == "tiles"))
             || model.is_empty()
             || model.len() > 32
             || !model.bytes().all(|b| b.is_ascii_alphanumeric())

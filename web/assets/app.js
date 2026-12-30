@@ -136,6 +136,7 @@ const states = {
   pending: "Connected · waiting for map",
   partial: "Partial map",
   full: "Storage full",
+  tiles: "Tiles only",
   cached: "Map cached",
 };
 $("testSync").onclick = () => testSync();

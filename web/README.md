@@ -91,6 +91,8 @@ The estimate subtracts encoded road and terrain payloads, a 128 KiB reserve (48 
 
 ## Tile Run simulator tests
 
+On Forerunner 55 and standard fēnix 6 and 6S, Tile Run draws only the selected target and position arrow when roads are unavailable or RAM runs low. BACK switches between a red Tile and a yellow Tileinho. The distance follows that target, and both counts continue to update. A new map download can restore roads.
+
 Forerunner 55 uses the `fr55` profile and buttons. Its 208 px display supports eight colours. The watch keeps a 96 × 96 Tileinho history grid, with roads for the central 32 × 32 Tileinhos. Connected runs refresh that area near the edge. The 16 road tiles take at most 96,000 encoded bytes, leaving room in the 128 KiB store for the grid and queued visits. Worldwide history stays on Pikos.
 
 For Tile Run on Forerunner 945 and the fēnix 6 family, install the fr945, fenix6, fenix6s, fenix6pro, fenix6spro and fenix6xpro profiles. These use Connect IQ 3.3 or later, buttons and a 16-colour map buffer. The standard 6 and 6S have a 128 KiB app heap and 256 KiB of app storage. Large histories and dense road networks can exceed that storage.
@@ -101,6 +103,7 @@ Use the Linux Connect IQ SDK, device profiles and matching simulator fonts insta
 python="$HOME/.local/share/garminsync/tiles/py/bin/python"
 "$python" web/run_rig.py
 "$python" web/run_rig.py fr265s fr165 fr265 fr965 venu3 vivoactive5
+TEST_NO_ROADS=1 "$python" web/run_rig.py fr55 fenix6 fenix6s --out web/target/no-roads
 "$python" web/run_rig.py --manual fr165
 ```
 

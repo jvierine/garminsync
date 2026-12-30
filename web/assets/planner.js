@@ -591,7 +591,9 @@ function showMapSize(bytes, watches, compactBytes) {
         ? widthChoice() > 32
           ? "Choose a smaller area."
           : "Turn off the slope layer."
-        : "Choose another area.";
+        : sport === "run" && w?.capacity <= 262144
+          ? "Tile Run can still show the nearest target without roads."
+          : "Choose another area.";
     if (bytes == null && w?.state === "full") {
       if (sport !== "ski") lines.push(prefix + "Map won’t fit. " + change);
       warn = true;

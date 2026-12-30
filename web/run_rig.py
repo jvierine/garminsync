@@ -28,6 +28,13 @@ STAGES = ["pair", "ready", "large", "mini", "paused", "saved", "synced"]
 def inject(src, model, manual=False):
     touch = not model.startswith(("fr", "fenix"))
     test = (HERE / "watch/RunTest.mc").read_text()
+    if os.environ.get("TEST_NO_ROADS") == "1":
+        # Simulate a real rejected road write with no storage left.
+        test = test.replace("screen.roads=true;", """
+            screen.used=262144;
+            screen.handle(200,{"status"=>"roads","rows"=>[[0,"AA=="]],"more"=>false});
+            check(screen.tilesFallback() && screen.canvas==null,"storage fallback");
+        """).replace('check(!screen.autoFit', 'check(screen.canvas==null,"no map buffer");check(!screen.autoFit')
     if manual:
         # Keep the seed, then leave START/BACK and touch gestures to the tester.
         test = (

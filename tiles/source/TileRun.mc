@@ -356,6 +356,7 @@ class RunMap extends Ui.View {
         dc.drawBitmap(ox-cacheX-PAN_PAD,oy-cacheY+bufferTop,canvas);
         if (remaining>0) { Ui.requestUpdate(); }
     }
+    function targetsOnly() { return false; }
     function map(dc) {
         var mx=x, my=y;
         if (autoFit) {
@@ -374,6 +375,35 @@ class RunMap extends Ui.View {
         var scale=levels[level], s=scale/8;
         var ox=dc.getWidth()/2-(mx*s).toNumber(), oy=dc.getHeight()/2-(my*s).toNumber();
         var i,j,px,py;
+        if (targetsOnly()) {
+            // No bitmap, road data or surrounding grid. Keep the selected
+            // target and GPS in view even across the entire local grid.
+            dc.setColor(G.COLOR_BLACK,G.COLOR_BLACK);
+            dc.clear();
+            if (!good) {return;}
+            var next=focusMini ? mini : target;
+            if (next!=null) {
+                var side=focusMini ? 1 : 8;
+                var pixels=s.toFloat();
+                if (autoFit) {
+                    var dx=next[0]-x, dy=next[1]-y;
+                    var reach=Math.sqrt(dx*dx+dy*dy)+side*1.42;
+                    var fit=(mapBottom-mapTop-24)/reach;
+                    if (fit<pixels) {pixels=fit;}
+                }
+                var cx=dc.getWidth()/2, cy=dc.getHeight()/2;
+                var tx=cx+((next[0]-mx)*pixels).toNumber();
+                var ty=cy+((next[1]-my)*pixels).toNumber();
+                var size=(side*pixels).toNumber();
+                if (size<6) {size=6;}
+                dc.setColor(focusMini ? G.COLOR_YELLOW : G.COLOR_RED,G.COLOR_TRANSPARENT);
+                dc.setPenWidth(size<12 ? 2 : 3);
+                dc.drawRectangle(tx-size/2,ty-size/2,size,size);
+                dc.setPenWidth(1);
+                marker(dc,cx+((x-mx)*pixels).toNumber(),cy+((y-my)*pixels).toNumber());
+            } else { marker(dc,dc.getWidth()/2,dc.getHeight()/2); }
+            return;
+        }
         if (vectorMap()) { vectors(dc,ox,oy,scale); }
         else { raster(dc,ox,oy,scale); }
         if (s>=16) {
@@ -467,13 +497,15 @@ class RunMap extends Ui.View {
         var state=good ? "READY" : "GPS";
         var bg=0x102433, fg=0x96d9ff, ink=G.COLOR_WHITE;
         var status=good ? "START to run" : "Waiting for GPS";
-        var footer=good && !outside && mini!=null ? "Tileinho "+Math.ceil(mini[2]*meters).toNumber()+" m" : "";
+        var showTile=targetsOnly() && !focusMini;
+        var goal=showTile ? target : mini;
+        var footer=good && !outside && goal!=null ? (showTile ? "Tile " : "Tileinho ")+Math.ceil(goal[2]*meters).toNumber()+" m" : "";
         if (session!=null) {
             var m=Activity.getActivityInfo().elapsedDistance;
             if (m!=null) { savedKm=m/1000.0; }
             if (session.isRecording()) {
                 state="RUNNING"; bg=0x003a26; fg=0x55ff98;
-                status=!good ? "GPS lost" : (outside ? "No map" : (mini==null ? "No new Tileinhos" : footer));
+                status=!good ? "GPS lost" : (outside ? "No map" : (goal==null ? (showTile ? "No new Tiles" : "No new Tileinhos") : footer));
                 footer="+"+big+" / +"+small;
             } else {
                 state=(startFailed || saveFailed) ? "ERROR" : "PAUSED";

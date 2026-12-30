@@ -121,6 +121,7 @@ if (sport === "run") {
           cached: selected ? "Selected map stored" : "Map stored",
           partial: "Partial map",
           full: "Storage full",
+          tiles: "Tiles only",
           pending: "Grid only",
         };
         line(

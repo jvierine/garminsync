@@ -65,6 +65,8 @@ try:
     watch("report", report=report, receipt=grid["receipt"])
     assert delivery()["received"] and delivery()["matches"]
     assert delivery()["roads"] == "partial"
+    watch("report", report=dict(report, state="tiles"), receipt=grid["receipt"])
+    assert delivery()["roads"] == "tiles"
     call(a, "plan", dict(sport="run",x=8,y=8))
     assert not delivery()["matches"]
     assert delivery()["area"] == dict(x=65536, y=65536)

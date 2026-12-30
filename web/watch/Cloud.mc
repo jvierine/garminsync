@@ -94,7 +94,22 @@ class CloudMap extends RunMap {
         used+=diff;
         return true;
     }
+    const SMALL=PROFILE_LIMIT<=262144;
+    var lowRam=false;
+    function targetsOnly() {return SMALL && (!roads || lowRam);}
+    function tilesFallback() {return targetsOnly() && ready && (tries>=6 || lowRam);}
+    function checkBuffer(dc) {
+        // Allow for a four-bit canvas and reserve 20 KiB for fixes and sync.
+        if (roads && !lowRam) {
+            var bytes=canvas==null ? (dc.getWidth()+2*PAN_PAD)*(dc.getHeight()*237/390+13+2*PAN_PAD)/2 : 0;
+            if (System.getSystemStats().freeMemory<bytes+20480) {lowRam=true;}
+        }
+        if (targetsOnly() && canvas!=null) {
+            canvas=null; cacheArea=-1; pending=[]; remaining=0; data=null;
+        }
+    }
     function warning() {
+        if (tilesFallback()) {return "Tiles only";}
         if (full) {return "Storage full";}
         if (contourPartial || contourTries>=8 || limited || tries>=6 || (terrain!=0 && !terrainReady && layerTries>=8)) {return "Partial map";}
         return null;
@@ -183,7 +198,7 @@ class CloudMap extends RunMap {
                 args["report"]={"sport"=>sport,"model"=>"PROFILE_NAME","capacity"=>PROFILE_LIMIT,
                     "used"=>used+(world==null ? 0 : world.usedBytes()),"ram"=>System.getSystemStats().freeMemory,
                     "left"=>storageLeft()>0 ? storageLeft() : 0,
-                    "state"=>full ? "full" : (warning()!=null ? "partial" :
+                    "state"=>tilesFallback() ? "tiles" : full ? "full" : (warning()!=null ? "partial" :
                         (ready && roads && !wantsContours() && (terrain==0 || terrainReady) && !blank ? "cached" : "pending"))};
             }
         }
@@ -340,7 +355,7 @@ class CloudMap extends RunMap {
             } catch (err) { full=err instanceof Lang.StorageFullException;layerTries=8; }
             timer.start(method(:sync),250,false);
         } else if (status.equals("ok")) {
-            resetPages();full=false;
+            resetPages();full=false;lowRam=false;
             blank=false;restorePlan(planData);
             planData=null;
             Store.deleteValue("region");
@@ -388,10 +403,10 @@ class CloudMap extends RunMap {
                 }
                 cacheArea=-1;
                 limited=limited || d["partial"]==true;
-                if (tries>=6) {report();}
+                if (tries>=6) {if (SMALL) {full=false;} report();}
                 else if (d["more"]) { page++; timer.start(method(:sync),300,false); }
                 else { Store.setValue("roads",[atlas[0][0],atlas[1][0],limited,mapSide]); roads=true;report(); }
-            } catch (e) { full=e instanceof Lang.StorageFullException;tries=6;report(); }
+            } catch (e) { full=!SMALL && e instanceof Lang.StorageFullException;tries=6;report(); }
         }
         Ui.requestUpdate();
     }
@@ -519,6 +534,7 @@ class CloudMap extends RunMap {
                 label(dc,214,G.FONT_XTINY,good ? "Keep phone nearby" : "Go outdoors",G.COLOR_WHITE);
                 return;
             }
+            if (SMALL && !saved) {checkBuffer(dc);}
             RunMap.onUpdate(dc);
             if (about) {
                 label(dc,340,G.FONT_XTINY,world==null || LOCAL_ONLY ? space() : (world.count()<0 ? "No world cache" : "World "+world.count()),0x60f6d1);
