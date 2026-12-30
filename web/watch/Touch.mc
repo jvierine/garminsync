@@ -5,7 +5,7 @@ class CloudKeys extends Keys {
     function onTap(evt) {
         if (view.saved) { System.exit(); return true; }
         if (view.about) { return onBack(); }
-        if (evt.getCoordinates()[1]<SCREEN_MID || !view.ready) { return onSelect(); }
+        if (evt.getCoordinates()[1]<SCREEN_MID || (!view.ready && view.session==null)) { return onSelect(); }
         if (view.session==null) { return onMenu(); }
         if (view.session.isRecording()) { return onBack(); }
         return true;

@@ -96,14 +96,17 @@ class RunMap extends Ui.View {
         }
         Ui.requestUpdate();
     }
+    function mapReady() {return true;}
     function toggle() {
         saveFailed=false;
         if (session==null) {
-            if (!good) { return; }
             session=ActivityRecording.createSession({:name=>"Tile Run",:sport=>Activity.SPORT_RUNNING});
         }
         if (session.isRecording()) { session.stop(); }
-        else if (good) { startFailed=!session.start(); if (!startFailed && !outside) { visit(); findTargets(); } }
+        else {
+            startFailed=!session.start();
+            if (!startFailed && good && mapReady() && !outside) { visit(); findTargets(); }
+        }
         Ui.requestUpdate();
     }
     function finish() {
@@ -491,12 +494,14 @@ class RunMap extends Ui.View {
             return;
         }
         dc.setClip(0,mapTop,dc.getWidth(),mapBottom-mapTop);
-        if (!outside) { map(dc); }
+        if (!mapReady()) {
+            label(dc,195,G.FONT_SMALL,good ? "Loading map" : "Finding GPS",G.COLOR_WHITE);
+        } else if (!outside) { map(dc); }
         else { label(dc,195,G.FONT_SMALL,"Outside map",G.COLOR_WHITE); }
         dc.clearClip();
         var state=good ? "READY" : "GPS";
         var bg=0x102433, fg=0x96d9ff, ink=G.COLOR_WHITE;
-        var status=good ? "START to run" : "Waiting for GPS";
+        var status="START to run";
         var showTile=targetsOnly() && !focusMini;
         var goal=showTile ? target : mini;
         var footer=good && !outside && goal!=null ? (showTile ? "Tile " : "Tileinho ")+Math.ceil(goal[2]*meters).toNumber()+" m" : "";
@@ -505,7 +510,11 @@ class RunMap extends Ui.View {
             if (m!=null) { savedKm=m/1000.0; }
             if (session.isRecording()) {
                 state="RUNNING"; bg=0x003a26; fg=0x55ff98;
-                status=!good ? "GPS lost" : (outside ? "No map" : (goal==null ? (showTile ? "No new Tiles" : "No new Tileinhos") : footer));
+                if (!mapReady()) { status=good ? "GPS ready" : ""; }
+                else if (!good) { status="Finding GPS"; }
+                else if (outside) { status="No map"; }
+                else if (goal==null) { status=showTile ? "No new Tiles" : "No new Tileinhos"; }
+                else { status=footer; }
                 footer="+"+big+" / +"+small;
             } else {
                 state=(startFailed || saveFailed) ? "ERROR" : "PAUSED";

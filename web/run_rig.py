@@ -35,6 +35,8 @@ def inject(src, model, manual=False):
             screen.handle(200,{"status"=>"roads","rows"=>[[0,"AA=="]],"more"=>false});
             check(screen.tilesFallback() && screen.canvas==null,"storage fallback");
         """).replace('check(!screen.autoFit', 'check(screen.canvas==null,"no map buffer");check(!screen.autoFit')
+    early = os.environ.get("TEST_EARLY_START") == "1" and not manual
+    test = test.replace("EARLY_START", str(early).lower())
     if manual:
         # Keep the seed, then leave START/BACK and touch gestures to the tester.
         test = (
@@ -305,6 +307,8 @@ def check_frames(folder):
         if folder.name in builder["MIP_RUNNERS"]
         else ["#ffdf30", "#102433", "#003a26", "#003a26", "#ffad23", "#ffdf30", "#55ff98"],
     ):
+        if stage == "ready" and os.environ.get("TEST_EARLY_START") == "1":
+            color = "#00ff00" if folder.name == "fr55" else "#005500" if folder.name in builder["MIP_RUNNERS"] else "#003a26"
         with Image.open(folder / (stage + ".png")) as frame:
             if frame.size != (MODELS[folder.name],) * 2:
                 raise RuntimeError("Wrong screen size")

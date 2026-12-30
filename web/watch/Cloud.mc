@@ -482,6 +482,7 @@ class CloudMap extends RunMap {
         var first=rx==null;
         rx=origin((ll[1]+180.0d)*131072.0d/360.0d);
         ry=origin((1.0d-Math.ln(Math.tan(0.7853981633974483d+ll[0]*0.008726646259971648d))/3.141592653589793d)*65536.0d);
+        if (sport.equals("run") && canRunOffline()) {emptyGrid();return;}
         if (busy) {return;}
         if (offline || blank) {
             if (!ready || outside) {emptyGrid();RunMap.updatePosition(ll,now);}
@@ -495,16 +496,23 @@ class CloudMap extends RunMap {
             sync();
         } else if ((first || waitGPS) && !planning) {sync();}
     }
+    function mapReady() {return ready;}
+    function canRunOffline() {
+        return session!=null && !ready && good && rx!=null && scan>=144 &&
+               (code!=null || offline || (busy && System.getTimer()-requestedAt>6000));
+    }
     function toggle() {
         if (saved) { System.exit(); return; }
+        if (sport.equals("run")) {
+            about=false;
+            RunMap.toggle();
+            if (canRunOffline()) {emptyGrid();}
+            return;
+        }
         if (!ready && good && rx!=null && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000))) {
             emptyGrid();Ui.requestUpdate(); return;
         }
-        if (ready && outside && session==null && good && sport.equals("run")) {
-            // Wait for the correct area instead of discarding history on START.
-            return;
-        }
-        if (ready && session==null && !good && sport.equals("ski")) {return;}
+        if (!good && (session==null || !session.isRecording())) {return;}
         if (!ready || (outside && session==null)) {
             if (!busy) {  planning=false; sync(); }
             return;
@@ -523,15 +531,15 @@ class CloudMap extends RunMap {
             try {saveQueue();} catch (e instanceof Lang.StorageFullException) {full=true;}
             if (queue.size()>0) { Store.deleteValue("region"); }
             phase=full ? "Storage full" : queue.size()>0 ? "Queued" : "No new tiles";
-            if (!busy && token!=null && code==null) { timer.stop();timer.start(method(:sync),300,false); }
+            if (scan>=144 && clearing>=144 && !busy && token!=null && code==null) { timer.stop();timer.start(method(:sync),300,false); }
         }
     }
     function onUpdate(dc) {
-        if (saved || ready || about) {
+        if (saved || ready || about || session!=null) {
             if (!saved && !about && session==null && sport.equals("run") && outside) {
                 dc.setColor(G.COLOR_WHITE,0x061116); dc.clear();
                 label(dc,155,G.FONT_SMALL,good ? "Centering map" : "Waiting for GPS",0x60f6d1);
-                label(dc,214,G.FONT_XTINY,good ? "Keep phone nearby" : "Go outdoors",G.COLOR_WHITE);
+                label(dc,214,G.FONT_XTINY,"START to run",G.COLOR_WHITE);
                 return;
             }
             if (SMALL && !saved) {checkBuffer(dc);}
@@ -567,6 +575,6 @@ class CloudMap extends RunMap {
         label(dc,139,G.FONT_XTINY,"pikos.org/tilerun",G.COLOR_WHITE);
         label(dc,198,G.FONT_MEDIUM,code!=null ? code : phase,0xffdf30);
         label(dc,254,G.FONT_XTINY,code!=null ? "Enter code online" : "Garmin Connect",G.COLOR_WHITE);
-        label(dc,289,G.FONT_XTINY,good && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000)) ? "START offline" : (code!=null ? "Valid 10 min" : "START retries"),0x9caeb6);
+        label(dc,289,G.FONT_XTINY,sport.equals("run") ? "START to run" : good && (code!=null || offline || (busy && System.getTimer()-requestedAt>6000)) ? "START offline" : (code!=null ? "Valid 10 min" : "START retries"),0x9caeb6);
     }
 }

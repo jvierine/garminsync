@@ -4,7 +4,7 @@ Explore new streets as you run. Follow the yellow square to a missing Tileinho o
 
 Open Tile Run on your watch with Garmin Connect running on your paired phone. Visit https://pikos.org/tilerun/ on the phone, sign in and enter the code shown on the watch. A free Pikos account is required for sync. No desktop software is needed after installation.
 
-Get a GPS fix outdoors or choose a map area online before your run. Wait for Map ready. After saving, keep Tile Run open for the new tiles to sync. If an upload is queued, reopen the app with your phone connected. You can import existing coverage on the website.
+You can start recording while the watch finds GPS and downloads the map. Tile counting begins after GPS lock. After saving, keep Tile Run open for the new tiles to sync. If an upload is queued, reopen the app with your phone connected. You can import existing coverage on the website.
 
 Forerunner and fēnix 6 controls
 START starts, pauses or resumes. BACK switches targets during a run and saves when paused. UP and DOWN zoom. Venu and vívoactive touch controls are experimental.

@@ -14,6 +14,30 @@
         if (TOUCH) {buttons.onTap(new TestEvent(0));}
         else {buttons.onKey(new TestEvent(Ui.KEY_ENTER));}
     }
+    function prepareMap() {
+        screen.code=null;
+        screen.planning=true;
+        screen.pinned=true;
+        if (screen.LOCAL_ONLY) {screen.mapSide=32;}
+        var grid=screen.world.unpack(screen.world.decode("PACKED"));
+        screen.install(72392,29624,grid[0],grid[1]);
+        for (var j=4;j<9;j++) {
+            for (var i=4;i<10;i++) {
+                Store.setValue("v"+(j*12+i),[72392,29624,"ROAD"]);
+            }
+        }
+        screen.roads=true;
+        screen.gridReceipt="fixture"; screen.gridBig=1; screen.gridMini=1;
+        check(screen.fresh.size()==0,"preview is not a visit");
+        screen.good=true;
+        screen.updatePosition(P0,1000);
+        if (!TOUCH) {
+            buttons.onTap(new TestEvent(0));
+            buttons.onSwipe(new TestEvent(Ui.SWIPE_UP));
+            check((EARLY_START ? screen.session.isRecording() : screen.session==null) && screen.autoFit,"ignore touch");
+        }
+        check(!screen.outside && screen.target!=null && screen.mini!=null,"GPS and targets");
+    }
     function advance() as Void {
         var name="";
         switch(step) {
@@ -21,31 +45,19 @@
             name="pair";
             break;
         case 1:
-            screen.code=null;
-            screen.planning=true;
-            screen.pinned=true;
-            if (screen.LOCAL_ONLY) {screen.mapSide=32;}
-            var grid=screen.world.unpack(screen.world.decode("PACKED"));
-            screen.install(72392,29624,grid[0],grid[1]);
-            for (var j=4;j<9;j++) {
-                for (var i=4;i<10;i++) {
-                    Store.setValue("v"+(j*12+i),[72392,29624,"ROAD"]);
-                }
-            }
-            screen.roads=true;
-            screen.gridReceipt="fixture"; screen.gridBig=1; screen.gridMini=1;
-            screen.good=true;
-            screen.updatePosition(P0,1000);
-            if (!TOUCH) {
-                buttons.onTap(new TestEvent(0));
-                buttons.onSwipe(new TestEvent(Ui.SWIPE_UP));
-                check(screen.session==null && screen.autoFit,"ignore touch");
-            }
-            check(!screen.outside && screen.target!=null && screen.mini!=null,"GPS and targets");
+            if (EARLY_START) {
+                press();
+                check(screen.session!=null && screen.session.isRecording(),"start before GPS or map");
+                check(screen.fresh.size()==0,"no visit before fix");
+                press();
+                check(!screen.session.isRecording(),"pause before GPS");
+                press();
+                check(screen.session.isRecording(),"resume before GPS");
+            } else {prepareMap();}
             name="ready";
             break;
         case 2:
-            press();
+            if (EARLY_START) {prepareMap();} else {press();}
             check(screen.session!=null && screen.session.isRecording(),"start");
             check(screen.big==0 && screen.small==0,"visited history");
             screen.updatePosition(P1,5000);

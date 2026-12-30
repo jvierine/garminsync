@@ -8,7 +8,7 @@ Use Test sync while idle and reopen Tile Run. Success requires a newer authentic
 
 A saved map opens at its center before GPS arrives. With Garmin Connect online, all three apps refresh the map near its edge or outside it. The selection and GPX remain on Pikos. Only one active region is cached on the watch.
 
-Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
+Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code with Garmin Connect connected. Press START or tap the upper half on a touch model to record while GPS and the map load. A map preview never counts as a visit. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
 
 ## Catalog and map planner
 
@@ -48,7 +48,7 @@ The service uses the public Google web client ID in TILERUN_GOOGLE_CLIENT_ID. Au
 
 * The Rust service handles accounts, pairing, coverage and sync in SQLite. Passwords use Argon2id. Browser sessions expire after 30 days and pairing codes after 10 minutes. Linked watch tokens have no expiry. Unlinking the watch or deleting the account revokes access. Sync pending runs before unlinking.
 * The Garmin Connect phone bridge carries HTTPS requests. The watch requests a 96 by 96 zoom-17 grid around the first fix and submits newly credited cells on save. Large cells use the zoom-17 origin of the containing zoom-14 tile. A 5 m margin applies independently at each level. Repeat submissions are idempotent.
-* If pairing is unavailable, START offline prepares a blank grid once GPS is available. Without usable history every tile begins unvisited. RUN · EST. denotes provisional counts. Credited cells queue across launches and merge on the next connected launch. Server totals deduplicate by cell and level. Pinned maps have fixed extents.
+* If pairing is unavailable, Tile Run prepares an offline grid at the first usable GPS fix. Without usable history every tile begins unvisited. RUN · EST. denotes provisional counts. Credited cells queue across launches and merge on the next connected launch. Server totals deduplicate by cell and level. Pinned maps have fixed extents.
 * FIT, GPX and Squadrats KML files are processed in memory with the project's Python codecs. Uploads merge into coverage, with limits of 16 MiB per file and 500,000 cells per account. Track point hits are used without interpolating GPS gaps. See the optional Strava connection below.
 * The browser displays OpenStreetMap with Leaflet. The optional Overpass worker builds shared regional vector pages and prioritizes nearby roads. The first request can take several minutes or fail in dense areas. The grid works without roads. Location history is sensitive and the service directory must remain private.
 
@@ -103,6 +103,7 @@ Use the Linux Connect IQ SDK, device profiles and matching simulator fonts insta
 python="$HOME/.local/share/garminsync/tiles/py/bin/python"
 "$python" web/run_rig.py
 "$python" web/run_rig.py fr265s fr165 fr265 fr965 venu3 vivoactive5
+TEST_EARLY_START=1 "$python" web/run_rig.py fr170 fr55 venu3 --out web/target/start-immediate
 TEST_NO_ROADS=1 "$python" web/run_rig.py fr55 fenix6 fenix6s --out web/target/no-roads
 "$python" web/run_rig.py --manual fr165
 ```

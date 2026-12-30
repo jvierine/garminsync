@@ -519,6 +519,7 @@ async fn home(uri: axum::http::Uri) -> impl IntoResponse {
         include_str!("../index.html")
     };
     let html = page
+        .replace("@readyHint", if slug=="tilerun" {"Start anytime. Tile counting begins after GPS lock."} else {"Check GPS and map status before starting."})
         .replace("@mapHint", if slug=="tilerun" {"Switch between red Tiles and yellow Tileinhos."} else {"Read climb (+) or descent (−) in m/h above the map. Yellow triangles mark reported hazards."})
         .replace("@savedHint", if slug=="tilerun" {"Check your new Tiles, Tileinhos and sync status."} else {"Review distance, total climb, descent and peak speed."})
         .replace("@demoNote", match slug {

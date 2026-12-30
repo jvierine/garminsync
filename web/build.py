@@ -216,7 +216,7 @@ def build(job, *, key, simulator=None, project=None):
                 .read_text()
                 .replace("SCREEN_MID", str(width // 2))
             )
-            cloud = cloud.replace("START retries", "Tap to retry").replace(
+            cloud = cloud.replace("START to run", "Tap top to run").replace("START retries", "Tap to retry").replace(
                 "START offline", "Tap offline"
             )
             base = (
