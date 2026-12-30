@@ -62,13 +62,20 @@ def test():
         call(a, "plan", sport="run", **area)
         assert plan("run")["pinned"]
         assert plan("run", **area)["pinned"]
-        assert plan("run", x=area["x"] - 48, y=area["y"])["pinned"]
+        assert not plan("run", x=area["x"] - 48, y=area["y"])["pinned"]
         for dx, dy in [(48, 0), (-56, 0), (0, 48), (0, -56)]:
             x, y = area["x"] + dx, area["y"] + dy
             moved = plan("run", x=x, y=y)
             assert not moved["pinned"] and (moved["x"], moved["y"]) == (x, y)
         assert plan("run")["x"] == area["x"]
-        assert plan("ski", x=8, y=8)["pinned"]
+        call(a, "plan", sport="mountain", **area)
+        for mode in ("ski", "mountain", "run"):
+            assert plan(mode, **area)["pinned"]
+            moved = plan(mode, x=area["x"] + 112, y=area["y"])
+            assert not moved["pinned"] and moved["x"] == area["x"] + 112
+            assert "path" not in moved
+            assert plan(mode)["x"] == area["x"]
+        assert plan("ski")["path"] == p["path"]
         call(a, "plan", sport="run")
         assert plan("run", x=8, y=8)["x"] == 8
         call(a, "trip-remove", id=t)

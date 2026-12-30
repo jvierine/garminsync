@@ -26,35 +26,15 @@ function sizes() {
   }
 }
 function skiControls() {
-  $("auto").hidden = true;
   $("skiOptions").hidden = $("skiStatus").hidden = false;
-  $("pick").textContent = "Choose fixed area";
-  $("follow").onchange = () => {
-    arm(null);
-    if ($("follow").checked) {
-      if (
-        $("trips").value &&
-        !confirm(
-          "Follow watch GPS instead of the fixed route? The GPX will stay in your library.",
-        )
-      ) {
-        $("follow").checked = false;
-        return;
-      }
-      $("auto").click();
-    } else if (lastArea) {
-      choose({ x: lastArea.x, y: lastArea.y });
-    } else {
-      choose(square(map.getCenter()), false);
-      arm("area");
-    }
-  };
   $("side").onchange = () => {
     if (tool === "area") {
-      choose(area, false);
-      box?.remove();
+      sizes();
       moveDraft();
-    } else choose(area);
+    } else {
+      choose(area);
+      savePlan();
+    }
   };
   window.checkDelivery = watchReport;
   watchReport();
@@ -69,7 +49,7 @@ async function watchReport() {
   const seq = ++skiPoll;
   const target = $("skiStatus");
   try {
-    const { watches, plan } = await api("ski-status");
+    const { watches } = await api("ski-status");
     if (seq !== skiPoll) return;
     const frag = document.createDocumentFragment();
     function item(root, tag, text, cls = "") {
@@ -136,7 +116,7 @@ async function watchReport() {
         item(
           card,
           "p",
-          (a.automatic ? "Watch GPS" : "Fixed area") +
+          (a.automatic ? "Watch GPS" : "Selected area") +
             " · " +
             sizeName[a.side] +
             " · " +
@@ -180,15 +160,6 @@ async function watchReport() {
           "Install the latest SKIMO.PRG and open Skimo to confirm the area and layers.",
         );
     }
-    item(
-      frag,
-      "p",
-      "Saved on Pikos · " +
-        (plan.x == null ? "Follow watch GPS" : "Fixed area") +
-        " · " +
-        sizeName[plan.side || 96] +
-        ". Open Skimo near your phone to sync.",
-    );
     if (target.textContent !== frag.textContent) target.replaceChildren(frag);
     sizes();
     if (!area && (lastArea?.x !== before?.x || lastArea?.y !== before?.y))

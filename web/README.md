@@ -4,9 +4,9 @@
 
 The public build requires no local map generator. Run `PRODUCTS=run python build.py` for model-specific beta downloads or `python build.py --store ~/Downloads/TileRun-ConnectIQ` for a signed Connect IQ archive containing all supported models. Both builds use the same sources, app ID and developer key. The store export contains no personal history or account credentials.
 
-Use Test sync while idle and reopen Tile Run. Success requires a newer authenticated report. The dashboard compares the saved area and its visited counts with the grid received on the watch. The phone only relays requests. A road request follows successful local grid storage. New versions also echo a per-download receipt. Road completion, partial detail and tile history are displayed separately.
+Use Test sync while idle and reopen Tile Run. Success requires a newer authenticated report. The dashboard summarizes sync status and world history.
 
-A saved map opens at its center before GPS arrives. If a run starts outside the saved area, Tile Run requests an area around GPS without overwriting the saved selection. A saved Skimo route stays pinned.
+A saved map opens at its center before GPS arrives. With Garmin Connect online, all three apps refresh the map near its edge or outside it. The selection and GPX remain on Pikos. Only one active region is cached on the watch.
 
 Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create a Tile Run account, enter the one-time watch code and get a GPS fix with Garmin Connect Mobile connected. Wait for Map ready for roads where available. Save a run and wait for Synced before exiting. If the upload fails, reopen with a connection to retry.
 
@@ -18,13 +18,13 @@ Choose the exact model, copy the PRG to GARMIN/APPS, eject and launch it. Create
 * [Skimo](https://pikos.org/skimo) records alpine skiing with the backcountry subtype.
 * [Mountain Run](https://pikos.org/mountainrun) records trail running.
 
-Each sport has a standalone landing page with a video captured in Garmin’s Forerunner 165 simulator and Google or local sign-in. Link each activity app separately to one account. Each mode has a separate plan. Use Select watch area, click its centre and save. To remove the pin choose Auto GPS and save. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Automatic mode requests a new region near the current edge. Connectivity, memory and map service availability affect downloads.
+Each sport has a standalone landing page with a video captured in Garmin’s Forerunner 165 simulator and Google or local sign-in. Link each activity app separately to one account. Each mode has a separate plan. Select an area on the map to save it automatically. Choose Clear area to remove the selection. Open the watch app while connected and check the map before leaving coverage. Each app caches one active region. Connectivity, memory and map service availability affect downloads.
 
 Both mountain apps show ascent, descent, signed vertical rate in metres/hour over up to 30 seconds and speed in km/h on the map. Skimo stays on the map during recording and shows the fastest recorded speed in the last five minutes of elapsed time as $v_{pk}$ in km/h. Paused time ages out older readings. Mountain Run shows current speed. The map shows a positive climb rate in mint and a negative descent rate in blue after at least five seconds of altitude readings. Pausing shows distance, total climb, descent and peak speed for the entire activity in km/h. The same totals remain visible after saving. In Mountain Run, BACK during recording switches between statistics and map. UP and DOWN zoom. Touch variants use vertical swipes to zoom. In Mountain Run, tap below to change pages. GPX imports accept one continuous track or route. The private library stores up to 100 simplified paths per user, up to 240 points each. The entire route must fit inside a fixed region. Use the original GPX for navigation.
 
 ### Skimo map sync
 
-Link Skimo once. Automatic updates are on by default. Open Skimo outdoors with Garmin Connect connected to the internet. The watch requests a map at the GPS fix and refreshes near the boundary while Skimo is open. Before a fix, the saved map opens at its centre without a position marker. A fixed map or GPX stays pinned until you select automatic updates and save. Download before leaving coverage. A new download can replace local layers before all replacements arrive.
+Link Skimo once. Automatic updates are on by default. Open Skimo outdoors with Garmin Connect connected to the internet. The watch requests a map at the GPS fix and refreshes near the boundary while Skimo is open. Before a fix, the saved map opens at its centre without a position marker. Download before leaving coverage. A new download can replace local layers before all replacements arrive.
 
 Select Small, Medium or Large for a square of 32, 64 or 96 zoom-17 cells. Regional uses 768 cells per side, approximately 81 km across at Tromsø. Its ground width varies with latitude. Update Skimo before selecting it. The overview includes selected major roads, tracks, trails, coastline and contours. Elevation uses zoom 9. The 768 × 768 terrain sample grid is eight times coarser in each direction than Large. Narrow features and steep slopes can disappear. Use a detailed local map for route decisions.
 

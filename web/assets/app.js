@@ -178,7 +178,7 @@ async function testSync(pairing = false) {
         states[r.state] +
         ".";
       if (r.state !== "pending") return;
-      result.textContent += " Wait for GPS outdoors or save a map area first.";
+      result.textContent += " Wait for GPS outdoors or select a map area first.";
     }
     if (!connected)
       result.textContent =

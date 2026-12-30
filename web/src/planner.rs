@@ -153,14 +153,23 @@ fn trip(c: &Connection, u: i64, id: i64) -> Result<Option<Value>> {
 pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     let s = sport(v);
     let plan = selected(c, u, s)?;
-    // Watch origins are snapped to 8-cell boundaries, 48 cells behind GPS.
-    // Keep the saved area for preloading. A run away from it follows GPS.
+    // Preload the selection until GPS moves close to or beyond its edge.
+    // Origins use the same 8-cell grid for every map size.
+    let width = side(&plan);
     let live = bounds(v);
+    let inset = if width == 32 {
+        6
+    } else if width == 768 {
+        80
+    } else {
+        10
+    };
+    let limit = width / 2 - inset;
     let pinned = bounds(&plan).filter(|&(x, y)| {
-        s != "run"
-            || live.is_none_or(|(a, b)| {
-                (x..x + 96).contains(&(a + 48)) && (y..y + 96).contains(&(b + 48))
-            })
+        live.is_none_or(|(a, b)| {
+            // GPS can be up to eight cells east or south of its snapped position.
+            (a - x).abs() + 8 <= limit && (b - y).abs() + 8 <= limit
+        })
     });
     let world = if s == "run" {
         Some(world::count(c, u)?)
@@ -170,7 +179,6 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     let Some((x, y)) = pinned.or(live) else {
         return Ok(Json(json!({"status":"gps","world":world})).into_response());
     };
-    let width = side(&plan);
     if width == 768 && v["regional"] != true {
         return Ok(fail(400, "Update Skimo for regional maps"));
     }
@@ -197,7 +205,7 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
             guide["mapId"] = info["id"].clone();
             c.execute("INSERT INTO ski_maps(token,sent) SELECT token,?1 FROM devices WHERE uid=?2 AND token=?3 ON CONFLICT(token) DO UPDATE SET sent=excluded.sent",params![info.to_string(),u,hash(arg(v,"token"))])?;
         }
-        if let Some(id) = plan["trip"].as_i64() {
+        if let Some(id) = nearby_trip(&plan, x, y) {
             if let Some(Value::Array(points)) = trip(c, u, id)? {
                 let path: Vec<_> = points
                     .iter()
@@ -214,17 +222,24 @@ pub fn watch(c: &Connection, u: i64, v: &Value) -> Result<Response> {
     }
     Ok(Json(guide).into_response())
 }
+fn nearby_trip(plan: &Value, x: i64, y: i64) -> Option<i64> {
+    let (a, b) = bounds(plan)?;
+    let width = side(plan);
+    plan["trip"]
+        .as_i64()
+        .filter(|_| (a - x).abs() < width && (b - y).abs() < width)
+}
 fn manifest(c: &Connection, u: i64, plan: &Value, x: i64, y: i64, spots: &Value) -> Result<Value> {
     let title: Option<String> = c
         .query_row(
             "SELECT title FROM trips WHERE uid=? AND id=?",
-            params![u, plan["trip"].as_i64()],
+            params![u, nearby_trip(plan, x, y)],
             |r| r.get(0),
         )
         .optional()?;
     let id = hash(&json!([plan, x, y, spots]).to_string());
     Ok(
-        json!({"id":&id[..20],"x":x,"y":y,"side":side(plan),"terrain":plan["terrain"].as_i64().unwrap_or(2),"automatic":plan["x"].is_null(),"route":title,"hazards":spots.as_array().map(Vec::len)}),
+        json!({"id":&id[..20],"x":x,"y":y,"side":side(plan),"terrain":plan["terrain"].as_i64().unwrap_or(2),"automatic":bounds(plan)!=Some((x,y)),"route":title,"hazards":spots.as_array().map(Vec::len)}),
     )
 }
 pub fn acknowledge(c: &Connection, t: &str, ack: &Value) -> Result<()> {

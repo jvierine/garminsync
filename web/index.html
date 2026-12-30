@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · Pikos</title>
     <link rel="stylesheet" href="/tilerun/assets/leaflet.css" />
-    <link rel="stylesheet" href="/tilerun/assets/main.css?v=31" />
+    <link rel="stylesheet" href="/tilerun/assets/main.css?v=33" />
     <script defer src="/tilerun/assets/leaflet.js"></script>
-    <script defer src="/tilerun/assets/contours.js?v=31"></script>
-    <script defer src="/tilerun/assets/app.js?v=31"></script>
-    <script defer src="/tilerun/assets/planner.js?v=31"></script>
-    <script defer src="/tilerun/assets/skimo.js?v=31"></script>
-    <script defer src="/tilerun/assets/runner.js?v=31"></script>
-    <script defer src="/tilerun/assets/demo.js?v=31"></script>
+    <script defer src="/tilerun/assets/contours.js?v=33"></script>
+    <script defer src="/tilerun/assets/app.js?v=33"></script>
+    <script defer src="/tilerun/assets/planner.js?v=33"></script>
+    <script defer src="/tilerun/assets/skimo.js?v=33"></script>
+    <script defer src="/tilerun/assets/runner.js?v=33"></script>
+    <script defer src="/tilerun/assets/demo.js?v=33"></script>
   </head>
   <body class="@slug">
     <header>
@@ -96,14 +96,9 @@
         </article>
         <article hidden id="skiStatus" aria-label="Last watch report"></article>
         <div hidden id="skiOptions">
-          <label
-            ><input type="checkbox" id="follow" checked /> Automatically update
-            the map using watch GPS</label
-          >
           <p>
-            Open Skimo outdoors with Garmin Connect running. The watch follows
-            your location while connected and keeps the last map offline. Choose
-            a fixed area for a GPX trip or to download before leaving coverage.
+            Skimo follows GPS with Garmin Connect and keeps the last map
+            offline.
           </p>
           <label
             >Watch map size
@@ -147,14 +142,13 @@
           contours.
         </p>
         <div id="planTools" class="row tools">
-          <button id="pick">Select watch area</button
-          ><button id="auto">Auto GPS</button>
+          <button id="pick" class="primary">Select watch area</button
+          ><button id="auto" hidden>Clear area</button>
           <select id="terrain" aria-label="Terrain layer" hidden>
             <option value="0">No terrain overlay</option>
             <option value="1">Norway · NVE slope + runout</option>
             <option value="2">Worldwide · estimated slope</option>
           </select>
-          <button class="primary" id="savePlan">Save for watch</button>
         </div>
         <p id="mapSize" hidden role="status"></p>
         <p id="planState" role="status"></p>
@@ -271,7 +265,7 @@
           <p>
             Garmin Connect relays data automatically. There’s no separate sync
             button for @watchName in Garmin Connect. Keep the watch app open
-            outdoors for GPS or save a map area here first.
+            outdoors for GPS or select a map area here first.
           </p>
         </div>
       </section>

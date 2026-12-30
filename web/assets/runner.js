@@ -60,35 +60,17 @@ if (sport === "run") {
   setup.querySelector("a").remove();
   setup.prepend($("testSync"));
   $("linkWatch").classList.add("primary");
-  const areaBox = fold("Change watch area", $("planTools"), $("planState"));
-  const gps = document.createElement("button");
-  gps.textContent = "Follow watch GPS";
-  gps.onclick = async () => {
-    gps.disabled = true;
-    try {
-      await api("plan", { sport: "run", terrain: 0 });
-      arm(null);
-      choose(null);
-      $("planState").textContent =
-        "Auto GPS saved. Reopen Tile Run outdoors with Garmin Connect running.";
-      notify($("planState").textContent);
-      await delivery();
-    } finally {
-      gps.disabled = false;
-    }
-  };
-  gps.hidden = true;
   right.append(
     title,
     status,
     $("mapSize"),
-    gps,
     setup,
     $("testResult"),
     $("linkPanel"),
-    areaBox,
   );
   left.append(
+    $("planTools"),
+    $("planState"),
     $("map"),
     $("legend"),
     $("fit").parentElement,
@@ -96,9 +78,7 @@ if (sport === "run") {
   );
   desk.append(left, right);
   dashboard.prepend(totals, desk);
-  $("savePlan").textContent = "Save area";
   $("pick").textContent = "Pick on map";
-  $("auto").textContent = "Use GPS";
   $("refresh").textContent = "Refresh";
   $("scale").options[0].textContent = "Auto grid";
   let serial = 0;
@@ -108,7 +88,6 @@ if (sport === "run") {
     try {
       const { watches, total } = await api("delivery");
       if (seq !== serial) return;
-      gps.hidden = !watches.some((w) => w.fixed);
       const panel = document.createDocumentFragment();
       function line(label, value, style = "") {
         const row = document.createElement("div"),
@@ -133,31 +112,18 @@ if (sport === "run") {
         const current =
           matched && w.big === w.expectedBig && w.mini === w.expectedMini;
         const ready = current && w.roads === "cached";
-        const counts = (a, b) =>
-          a.toLocaleString() +
-          (a === 1 ? " Tile · " : " Tiles · ") +
-          b.toLocaleString() +
-          (b === 1 ? " Tileinho" : " Tileinhos");
         line(
           w.model.toUpperCase(),
           !w.received
             ? "Waiting for watch"
             : !w.matches
-              ? "Different area on watch"
+              ? "Connected"
               : !current
                 ? "New tiles available"
                 : ready
                   ? "Up to date"
                   : "Tiles synced",
           ready ? "ok" : "",
-        );
-        line(
-          w.fixed ? "Saved area" : "GPS area",
-          matched
-            ? "Received " + new Date(w.received * 1000).toLocaleString()
-            : w.fixed
-              ? "Saved on Pikos"
-              : "Waiting for GPS",
         );
         if (w.world != null)
           line(
@@ -172,34 +138,6 @@ if (sport === "run") {
                   " visits",
             w.world === total ? "ok" : "",
           );
-        if (!current && (w.fixed || w.matches))
-          line("Visited in this area", counts(w.expectedBig, w.expectedMini));
-        line(
-          "On watch",
-          w.received
-            ? counts(w.big, w.mini) + (matched ? "" : " · other area")
-            : "Not confirmed",
-          current ? "ok" : "",
-        );
-        line(
-          "Roads",
-          !matched
-            ? "Not confirmed"
-            : {
-                cached: "Downloaded",
-                partial: "Partial · some detail missing",
-                full: "Storage full",
-                pending: "Downloading…",
-              }[w.roads] || "Waiting",
-          ready ? "ok" : "",
-        );
-        if (!current)
-          line(
-            "Next step",
-            !w.matches && w.received
-              ? "Watch followed GPS outside the saved area. Change the area below or use GPS."
-              : "Open or reopen Tile Run with Garmin Connect running. Keep the watch app open.",
-          );
       }
       status.replaceChildren(panel);
     } catch {
@@ -209,7 +147,4 @@ if (sport === "run") {
   window.checkDelivery = delivery;
   document.addEventListener("visibilitychange", delivery);
   setInterval(delivery, 10000);
-  $("savePlan").addEventListener("click", () => {
-    areaBox.open = true;
-  });
 }

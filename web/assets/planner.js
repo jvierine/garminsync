@@ -38,7 +38,7 @@ if (alpine) {
   steps[0].querySelector("strong").textContent = binary + ".PRG";
   steps[1].querySelector("strong").textContent = product;
   steps[2].textContent =
-    "Save your map and reopen the watch app with the phone connected. Check the layer and route before leaving coverage. Pause to see distance, total ascent and peak speed. Save to Garmin.";
+    "Reopen the watch app with the phone connected. Check the layer and route before leaving coverage. Pause to see distance, total ascent and peak speed. Save to Garmin.";
 }
 let area = null,
   box,
@@ -76,7 +76,6 @@ const extent = ({ x, y }, side = widthChoice()) => {
 function choose(next, move = true) {
   area = next && constrainArea(next);
   if (sport === "ski") {
-    $("follow").checked = !area;
     sizes();
     watchOutline?.remove();
   }
@@ -91,18 +90,13 @@ function choose(next, move = true) {
     }).addTo(map);
     if (move) map.fitBounds(box.getBounds(), { padding: [16, 16] });
   }
-  $("planState").textContent = area
-    ? sport === "ski"
-      ? "Dashed outline · " +
-        mapWidth(area, widthChoice()) +
-        " wide. Save to update the watch."
-      : "Dashed outline · 96 × 96 Tileinhos. Save to replace this mode’s previous watch area."
-    : "Auto GPS · The watch requests nearby roads and paths when connected. Tap Select watch area to prepare a fixed region.";
+  $("auto").hidden = !area;
+  $("planState").textContent = "";
   preview();
   estimateMap();
 }
 // Preview only. Fetch terrain and size once the user settles on an area.
-let draftBox, draftArea, pointer, useArea;
+let draftBox, draftArea, pointer, useArea, previousSide;
 function moveDraft() {
   if (tool !== "area") return;
   const ll = pointer ? map.containerPointToLatLng(pointer) : map.getCenter();
@@ -123,8 +117,10 @@ function moveDraft() {
     }).addTo(map);
 }
 function pickArea(candidate) {
+  previousSide = null;
   arm(null);
   choose(candidate);
+  savePlan();
 }
 function setupPicker() {
   useArea = L.control({ position: "bottomleft" });
@@ -162,25 +158,29 @@ function arm(mode) {
     draftBox?.remove();
     draftBox = draftArea = pointer = null;
     useArea.remove();
+    if (previousSide) {
+      $("side").value = previousSide;
+      sizes();
+    }
     if (area) box.addTo(map);
   }
   tool = mode;
-  $("savePlan").disabled = mode === "area";
   if (mode === "area") {
+    previousSide = sport === "ski" ? $("side").value : null;
     box?.remove();
     moveDraft();
     if (navigator.maxTouchPoints) useArea.addTo(map);
   }
   map.getContainer().style.cursor = mode ? "crosshair" : "";
   $("pick").textContent =
-    mode === "area" ? "Cancel selection" : "Select watch area";
+    mode === "area"
+      ? "Cancel selection"
+      : alpine
+        ? "Select watch area"
+        : "Pick on map";
   $("reportSpot").textContent =
     mode === "spot" ? "Cancel report" : "Mark on map";
-  if (!mode) {
-    $("planState").textContent = area
-      ? "Fixed area. Save to update your watch."
-      : "Auto GPS · Sync near your phone.";
-  }
+  if (!mode) $("planState").textContent = "";
   if (mode) {
     $("planState").textContent =
       mode === "area"
@@ -198,10 +198,12 @@ $("auto").onclick = () => {
   $("trips").value = "";
   route?.remove();
   choose(null);
+  savePlan();
 };
 $("terrain").onchange = () => {
   preview();
   estimateMap();
+  savePlan();
 };
 const names = ["", "Cornice", "Crevasse", "Rockfall", "Other hazard"];
 let spotRequest = 0;
@@ -303,8 +305,7 @@ async function preview() {
         ? "Regional NVE overview · Coarse sampling can omit hazards."
         : "Regional slope overview · Mapzen zoom 9. Coarse sampling can omit steep terrain.";
   if (!area) {
-    $("layerStatus").textContent =
-      "Pick a fixed area for a terrain preview. Auto GPS fetches the layer on the watch.";
+    $("layerStatus").textContent = "Select an area to preview terrain.";
     return;
   }
   $("layerStatus").textContent = "Preparing terrain…";
@@ -351,7 +352,10 @@ async function showTrip(center) {
   route?.remove();
   const id = Number($("trips").value);
   $("deleteTrip").disabled = !id;
-  if (!id) return;
+  if (!id) {
+    if (center) savePlan();
+    return;
+  }
   const r = await api("trip", { id });
   if (!r.points || Number($("trips").value) !== id) return;
   route = L.polyline(r.points.map(pos), {
@@ -369,11 +373,7 @@ async function showTrip(center) {
         high = Math.floor((Math.min(...vals) - m) / 8) * 8;
       if (low <= high) a[key] = Math.max(low, Math.min(high, a[key]));
     }
-    choose(a);
-    if (!extent(a).contains(b))
-      notify(
-        "Route exceeds the watch area. Choose a larger map or shorter GPX segment.",
-      );
+    pickArea(a);
   }
 }
 $("trips").onchange = () => showTrip(true);
@@ -424,22 +424,34 @@ $("gpx").onchange = async (e) => {
   await tripList(r.id);
   await showTrip(true);
 };
-$("savePlan").onclick = async () => {
-  const terrain = alpine ? Number($("terrain").value) : 0;
-  await api("plan", {
+// Only user actions write a plan. Keep rapid changes in selection order.
+let saving = Promise.resolve();
+function savePlan() {
+  const plan = {
     sport,
     ...area,
     side: widthChoice(),
-    terrain,
+    terrain: alpine ? Number($("terrain").value) : 0,
     trip: Number($("trips").value) || null,
-  });
-  window.checkDelivery?.();
-  $("planState").textContent =
-    (area ? "Fixed area" : "Auto GPS") +
-    " saved. Reopen " +
-    product +
-    " with your phone connected to sync.";
-};
+  };
+  const status = $("planState");
+  if (!tool) status.textContent = "Saving…";
+  const request = saving.then(() => api("plan", plan));
+  const current = request.then(
+    () => {
+      if (saving !== current) return;
+      window.checkDelivery?.();
+      if (!tool) status.textContent = "Saved.";
+    },
+    (err) => {
+      if (saving !== current) return;
+      status.textContent = "Not saved. " + err.message;
+      notify(status.textContent);
+    },
+  );
+  saving = current;
+  return current;
+}
 window.planInit = async () => {
   if (!alpine) providerStatus();
   if (sport === "ski" && initial) watchReport();
